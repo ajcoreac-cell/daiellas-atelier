@@ -362,15 +362,17 @@ function ClientesView({ clientes, recargar }) {
 }
 
 // =========================================================================
-// INSUMOS MODERNIZADO: Buscador + Filtro por Proveedor + Tarjetas + Edición
+// INSUMOS MODERNIZADO: Categoría + Buscador + Proveedor + Tarjetas
 // =========================================================================
 function InsumosView({ insumos, recargar }) {
   const [busqueda, setBusqueda] = useState('');
+  const [filtroCategoria, setFiltroCategoria] = useState('Todas');
   const [filtroProveedor, setFiltroProveedor] = useState('Todos');
   const [mostrarForm, setMostrarForm] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState({
     nombre: '',
+    categoria: 'Insumos textiles',
     unidad: 'Yardas',
     costo_unitario: '',
     proveedor: '',
@@ -390,6 +392,8 @@ function InsumosView({ insumos, recargar }) {
     const q = busqueda.trim().toLowerCase();
     return insumos
       .filter((i) => {
+        const cat = i.categoria || 'Insumos textiles';
+        const coincideCat = filtroCategoria === 'Todas' || cat === filtroCategoria;
         const coincideProv =
           filtroProveedor === 'Todos' ||
           (i.proveedor || '').trim().toLowerCase() === filtroProveedor.toLowerCase();
@@ -397,14 +401,20 @@ function InsumosView({ insumos, recargar }) {
           !q ||
           (i.nombre || '').toLowerCase().includes(q) ||
           (i.proveedor || '').toLowerCase().includes(q);
-        return coincideProv && coincideBusq;
+        return coincideCat && coincideProv && coincideBusq;
       })
       .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  }, [insumos, busqueda, filtroProveedor]);
+  }, [insumos, busqueda, filtroCategoria, filtroProveedor]);
 
   const abrirNuevo = () => {
     setEditId(null);
-    setForm({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
+    setForm({
+      nombre: '',
+      categoria: 'Insumos textiles',
+      unidad: 'Yardas',
+      costo_unitario: '',
+      proveedor: '',
+    });
     setMostrarForm(true);
   };
 
@@ -412,6 +422,7 @@ function InsumosView({ insumos, recargar }) {
     setEditId(ins.id);
     setForm({
       nombre: ins.nombre || '',
+      categoria: ins.categoria || 'Insumos textiles',
       unidad: ins.unidad || 'Yardas',
       costo_unitario: ins.costo_unitario ?? '',
       proveedor: ins.proveedor || '',
@@ -424,6 +435,7 @@ function InsumosView({ insumos, recargar }) {
     e.preventDefault();
     const datos = {
       nombre: form.nombre.trim(),
+      categoria: form.categoria,
       unidad: form.unidad,
       costo_unitario: Number(form.costo_unitario) || 0,
       proveedor: form.proveedor.trim() || null,
@@ -440,7 +452,13 @@ function InsumosView({ insumos, recargar }) {
       const id = `INS-${Math.floor(1000 + Math.random() * 9000)}`;
       const { error } = await supabase.from('insumos').insert([{ id, ...datos }]);
       if (!error) {
-        setForm({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
+        setForm({
+          nombre: '',
+          categoria: 'Insumos textiles',
+          unidad: 'Yardas',
+          costo_unitario: '',
+          proveedor: '',
+        });
         setMostrarForm(false);
         recargar();
       }
@@ -472,11 +490,11 @@ function InsumosView({ insumos, recargar }) {
         </button>
       </div>
 
-      {/* Formulario desplegable (crear / editar) */}
+      {/* Formulario desplegable */}
       {mostrarForm && (
         <form
           onSubmit={guardar}
-          className="bg-white p-5 rounded-2xl border-2 border-stone-200 grid grid-cols-1 md:grid-cols-5 gap-3 shadow-sm"
+          className="bg-white p-5 rounded-2xl border-2 border-stone-200 grid grid-cols-1 md:grid-cols-6 gap-3 shadow-sm"
         >
           <input
             required
@@ -485,6 +503,14 @@ function InsumosView({ insumos, recargar }) {
             onChange={(e) => setForm({ ...form, nombre: e.target.value })}
             className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
           />
+          <select
+            value={form.categoria}
+            onChange={(e) => setForm({ ...form, categoria: e.target.value })}
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+          >
+            <option value="Insumos textiles">Insumos textiles</option>
+            <option value="Abalorios">Abalorios</option>
+          </select>
           <select
             value={form.unidad}
             onChange={(e) => setForm({ ...form, unidad: e.target.value })}
@@ -508,13 +534,30 @@ function InsumosView({ insumos, recargar }) {
             placeholder="Proveedor"
             value={form.proveedor}
             onChange={(e) => setForm({ ...form, proveedor: e.target.value })}
-            className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-3"
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-4"
           />
           <button className="bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl px-4 py-2 text-sm font-medium md:col-span-2">
             {editId ? 'Actualizar insumo' : 'Guardar insumo'}
           </button>
         </form>
       )}
+
+      {/* Pestañas de Categoría */}
+      <div className="flex flex-wrap gap-2">
+        {['Todas', 'Insumos textiles', 'Abalorios'].map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setFiltroCategoria(cat)}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold border transition ${
+              filtroCategoria === cat
+                ? 'bg-stone-900 text-white border-stone-900'
+                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
 
       {/* Buscador y filtro por proveedor */}
       <div className="bg-white p-3.5 rounded-2xl border border-stone-200 flex flex-col md:flex-row gap-3">
@@ -541,48 +584,60 @@ function InsumosView({ insumos, recargar }) {
         </select>
       </div>
 
-      {/* Tarjetas modernas en cuadrícula */}
+      {/* Tarjetas en cuadrícula */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {insumosFiltrados.map((i) => (
-          <div
-            key={i.id}
-            className="bg-white rounded-2xl border border-stone-200 p-4 hover:border-stone-400 transition shadow-sm flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="font-semibold text-stone-900 truncate">{i.nombre}</h3>
-                <p className="text-xs text-stone-500 mt-0.5 truncate">
-                  {i.proveedor || 'Sin proveedor'}
-                </p>
+        {insumosFiltrados.map((i) => {
+          const esAbalorio = i.categoria === 'Abalorios';
+          return (
+            <div
+              key={i.id}
+              className="bg-white rounded-2xl border border-stone-200 p-4 hover:border-stone-400 transition shadow-sm flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span
+                    className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full mb-1.5 ${
+                      esAbalorio
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-sky-50 text-sky-700 border border-sky-200'
+                    }`}
+                  >
+                    {esAbalorio ? 'Abalorio' : 'Insumo textil'}
+                  </span>
+                  <h3 className="font-semibold text-stone-900 truncate">{i.nombre}</h3>
+                  <p className="text-xs text-stone-500 mt-0.5 truncate">
+                    {i.proveedor || 'Sin proveedor'}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                  {i.unidad}
+                </span>
               </div>
-              <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
-                {i.unidad}
-              </span>
-            </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-              <span className="text-lg font-bold text-stone-900">
-                C$ {Number(i.costo_unitario || 0).toFixed(2)}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => abrirEdicion(i)}
-                  title="Editar"
-                  className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => eliminar(i.id)}
-                  title="Eliminar"
-                  className="p-1.5 rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="text-lg font-bold text-stone-900">
+                  C$ {Number(i.costo_unitario || 0).toFixed(2)}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => abrirEdicion(i)}
+                    title="Editar"
+                    className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => eliminar(i.id)}
+                    title="Eliminar"
+                    className="p-1.5 rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {insumosFiltrados.length === 0 && (
