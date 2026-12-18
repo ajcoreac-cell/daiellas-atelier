@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import MedidasView from './components/MedidasView';
 import CotizarView from './components/CotizarView';
@@ -18,6 +18,8 @@ import {
   Loader2,
   Menu,
   X,
+  Search,
+  Pencil,
 } from 'lucide-react';
 
 // =========================================================================
@@ -129,15 +131,16 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // TODAS las consultas en orden alfabético
   const cargarDatos = async () => {
     if (!session) return;
     setLoadingData(true);
     const [cRes, iRes, cotRes, pRes, citRes] = await Promise.all([
-      supabase.from('clientes').select('*').order('created_at', { ascending: false }),
+      supabase.from('clientes').select('*').order('nombre', { ascending: true }),
       supabase.from('insumos').select('*').order('nombre', { ascending: true }),
-      supabase.from('cotizaciones').select('*').order('fecha', { ascending: false }),
-      supabase.from('productos_venta').select('*').order('created_at', { ascending: false }),
-      supabase.from('citas').select('*').order('fecha_inicio', { ascending: true }),
+      supabase.from('cotizaciones').select('*').order('cliente', { ascending: true }),
+      supabase.from('productos_venta').select('*').order('nombre', { ascending: true }),
+      supabase.from('citas').select('*').order('nombre_cliente', { ascending: true }),
     ]);
 
     if (cRes.data) setClientes(cRes.data);
@@ -358,63 +361,235 @@ function ClientesView({ clientes, recargar }) {
   );
 }
 
+// =========================================================================
+// INSUMOS MODERNIZADO: Buscador + Filtro por Proveedor + Tarjetas + Edición
+// =========================================================================
 function InsumosView({ insumos, recargar }) {
-  const [form, setForm] = useState({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroProveedor, setFiltroProveedor] = useState('Todos');
+  const [mostrarForm, setMostrarForm] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [form, setForm] = useState({
+    nombre: '',
+    unidad: 'Yardas',
+    costo_unitario: '',
+    proveedor: '',
+  });
+
+  // Lista única de proveedores en orden alfabético
+  const proveedores = useMemo(() => {
+    const set = new Set();
+    insumos.forEach((i) => {
+      if (i.proveedor && i.proveedor.trim()) set.add(i.proveedor.trim());
+    });
+    return ['Todos', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [insumos]);
+
+  // Filtrado y orden alfabético estricto
+  const insumosFiltrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return insumos
+      .filter((i) => {
+        const coincideProv =
+          filtroProveedor === 'Todos' ||
+          (i.proveedor || '').trim().toLowerCase() === filtroProveedor.toLowerCase();
+        const coincideBusq =
+          !q ||
+          (i.nombre || '').toLowerCase().includes(q) ||
+          (i.proveedor || '').toLowerCase().includes(q);
+        return coincideProv && coincideBusq;
+      })
+      .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  }, [insumos, busqueda, filtroProveedor]);
+
+  const abrirNuevo = () => {
+    setEditId(null);
+    setForm({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
+    setMostrarForm(true);
+  };
+
+  const abrirEdicion = (ins) => {
+    setEditId(ins.id);
+    setForm({
+      nombre: ins.nombre || '',
+      unidad: ins.unidad || 'Yardas',
+      costo_unitario: ins.costo_unitario ?? '',
+      proveedor: ins.proveedor || '',
+    });
+    setMostrarForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const guardar = async (e) => {
     e.preventDefault();
-    const id = `INS-${Math.floor(1000 + Math.random() * 9000)}`;
-    const { error } = await supabase.from('insumos').insert([
-      { id, ...form, costo_unitario: Number(form.costo_unitario) || 0 },
-    ]);
-    if (!error) {
-      setForm({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
-      recargar();
+    const datos = {
+      nombre: form.nombre.trim(),
+      unidad: form.unidad,
+      costo_unitario: Number(form.costo_unitario) || 0,
+      proveedor: form.proveedor.trim() || null,
+    };
+
+    if (editId) {
+      const { error } = await supabase.from('insumos').update(datos).eq('id', editId);
+      if (!error) {
+        setEditId(null);
+        setMostrarForm(false);
+        recargar();
+      }
+    } else {
+      const id = `INS-${Math.floor(1000 + Math.random() * 9000)}`;
+      const { error } = await supabase.from('insumos').insert([{ id, ...datos }]);
+      if (!error) {
+        setForm({ nombre: '', unidad: 'Yardas', costo_unitario: '', proveedor: '' });
+        setMostrarForm(false);
+        recargar();
+      }
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <h2 className="text-2xl font-serif font-bold">Insumos</h2>
-      <form onSubmit={guardar} className="bg-white p-5 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-5 gap-3">
-        <input required placeholder="Nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <select value={form.unidad} onChange={(e) => setForm({ ...form, unidad: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm">
-          <option value="Yardas">Yardas</option>
-          <option value="Unidades">Unidades</option>
-          <option value="Metros">Metros</option>
-          <option value="Conos">Conos</option>
-        </select>
-        <input required type="number" step="0.01" placeholder="Costo unitario" value={form.costo_unitario} onChange={(e) => setForm({ ...form, costo_unitario: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input placeholder="Proveedor" value={form.proveedor} onChange={(e) => setForm({ ...form, proveedor: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <button className="bg-stone-900 text-white rounded-xl px-4 py-2 text-sm font-medium flex items-center justify-center gap-1.5">
-          <Plus className="w-4 h-4" /> Agregar
-        </button>
-      </form>
+  const eliminar = async (id) => {
+    if (!window.confirm('¿Eliminar este insumo?')) return;
+    await supabase.from('insumos').delete().eq('id', id);
+    recargar();
+  };
 
-      <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-stone-50 border-b border-stone-200 text-stone-600">
-            <tr>
-              <th className="p-3">ID</th>
-              <th className="p-3">Nombre</th>
-              <th className="p-3">Unidad</th>
-              <th className="p-3">Costo Unitario</th>
-              <th className="p-3">Proveedor</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {insumos.map((i) => (
-              <tr key={i.id}>
-                <td className="p-3 font-mono text-xs text-stone-500">{i.id}</td>
-                <td className="p-3 font-medium">{i.nombre}</td>
-                <td className="p-3">{i.unidad}</td>
-                <td className="p-3">C$ {Number(i.costo_unitario).toFixed(2)}</td>
-                <td className="p-3">{i.proveedor}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+  return (
+    <div className="space-y-5">
+      {/* Encabezado */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-serif font-bold">Insumos</h2>
+          <p className="text-xs text-stone-500">
+            {insumosFiltrados.length} de {insumos.length} materiales (orden A–Z)
+          </p>
+        </div>
+        <button
+          onClick={() => (mostrarForm ? setMostrarForm(false) : abrirNuevo())}
+          className="bg-stone-900 hover:bg-stone-800 text-white rounded-xl px-4 py-2 text-sm font-medium flex items-center gap-1.5"
+        >
+          {mostrarForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {mostrarForm ? 'Cerrar' : 'Nuevo insumo'}
+        </button>
       </div>
+
+      {/* Formulario desplegable (crear / editar) */}
+      {mostrarForm && (
+        <form
+          onSubmit={guardar}
+          className="bg-white p-5 rounded-2xl border-2 border-stone-200 grid grid-cols-1 md:grid-cols-5 gap-3 shadow-sm"
+        >
+          <input
+            required
+            placeholder="Nombre del material"
+            value={form.nombre}
+            onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
+          />
+          <select
+            value={form.unidad}
+            onChange={(e) => setForm({ ...form, unidad: e.target.value })}
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+          >
+            <option value="Yardas">Yardas</option>
+            <option value="Metros">Metros</option>
+            <option value="Unidades">Unidades</option>
+            <option value="Conos">Conos</option>
+          </select>
+          <input
+            required
+            type="number"
+            step="0.01"
+            placeholder="Costo (C$)"
+            value={form.costo_unitario}
+            onChange={(e) => setForm({ ...form, costo_unitario: e.target.value })}
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+          />
+          <input
+            placeholder="Proveedor"
+            value={form.proveedor}
+            onChange={(e) => setForm({ ...form, proveedor: e.target.value })}
+            className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-3"
+          />
+          <button className="bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl px-4 py-2 text-sm font-medium md:col-span-2">
+            {editId ? 'Actualizar insumo' : 'Guardar insumo'}
+          </button>
+        </form>
+      )}
+
+      {/* Buscador y filtro por proveedor */}
+      <div className="bg-white p-3.5 rounded-2xl border border-stone-200 flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Buscar material o proveedor..."
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-stone-800"
+          />
+        </div>
+        <select
+          value={filtroProveedor}
+          onChange={(e) => setFiltroProveedor(e.target.value)}
+          className="px-3 py-2 border border-stone-200 rounded-xl text-sm bg-stone-50 font-medium md:w-56"
+        >
+          {proveedores.map((p) => (
+            <option key={p} value={p}>
+              {p === 'Todos' ? 'Todos los proveedores' : p}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Tarjetas modernas en cuadrícula */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {insumosFiltrados.map((i) => (
+          <div
+            key={i.id}
+            className="bg-white rounded-2xl border border-stone-200 p-4 hover:border-stone-400 transition shadow-sm flex flex-col justify-between gap-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-semibold text-stone-900 truncate">{i.nombre}</h3>
+                <p className="text-xs text-stone-500 mt-0.5 truncate">
+                  {i.proveedor || 'Sin proveedor'}
+                </p>
+              </div>
+              <span className="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                {i.unidad}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+              <span className="text-lg font-bold text-stone-900">
+                C$ {Number(i.costo_unitario || 0).toFixed(2)}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => abrirEdicion(i)}
+                  title="Editar"
+                  className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => eliminar(i.id)}
+                  title="Eliminar"
+                  className="p-1.5 rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {insumosFiltrados.length === 0 && (
+        <div className="bg-white rounded-2xl border border-stone-200 p-8 text-center text-sm text-stone-500">
+          No se encontraron insumos con ese filtro.
+        </div>
+      )}
     </div>
   );
 }
