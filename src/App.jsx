@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from './supabaseClient';
+import { PROCESOS_COSTURA } from './constants';
 import MedidasView from './components/MedidasView';
 import CotizarView from './components/CotizarView';
 import HistorialReportesView from './components/HistorialReportesView';
@@ -20,6 +21,7 @@ import {
   X,
   Search,
   Pencil,
+  Eye,
 } from 'lucide-react';
 
 // =========================================================================
@@ -263,7 +265,7 @@ export default function App() {
           <CitasView citas={citas} clientes={clientes} recargar={cargarDatos} />
         )}
         {activeTab === 'inventario' && (
-          <InventarioView productos={productos} recargar={cargarDatos} />
+          <InventarioView productos={productos} insumos={insumos} recargar={cargarDatos} />
         )}
         {activeTab === 'clientes' && (
           <ClientesView clientes={clientes} recargar={cargarDatos} />
@@ -362,8 +364,22 @@ function ClientesView({ clientes, recargar }) {
 }
 
 // =========================================================================
-// INSUMOS MODERNIZADO: Categoría + Buscador + Proveedor + Tarjetas
+// INSUMOS: 4 Categorías Exactas + Buscador + Proveedor + Tarjetas
 // =========================================================================
+const CATEGORIAS_INSUMOS = [
+  'Telas y fibras',
+  'Hilos y cintas',
+  'Avíos funcionales',
+  'Abalorios',
+];
+
+const BADGE_CATEGORIA = {
+  'Telas y fibras': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Hilos y cintas': 'bg-violet-50 text-violet-700 border-violet-200',
+  'Avíos funcionales': 'bg-stone-100 text-stone-700 border-stone-300',
+  Abalorios: 'bg-amber-50 text-amber-700 border-amber-200',
+};
+
 function InsumosView({ insumos, recargar }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('Todas');
@@ -372,13 +388,12 @@ function InsumosView({ insumos, recargar }) {
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState({
     nombre: '',
-    categoria: 'Insumos textiles',
-    unidad: 'Yardas',
+    categoria: '',
+    unidad: '',
     costo_unitario: '',
     proveedor: '',
   });
 
-  // Lista única de proveedores en orden alfabético
   const proveedores = useMemo(() => {
     const set = new Set();
     insumos.forEach((i) => {
@@ -387,12 +402,11 @@ function InsumosView({ insumos, recargar }) {
     return ['Todos', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [insumos]);
 
-  // Filtrado y orden alfabético estricto
   const insumosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return insumos
       .filter((i) => {
-        const cat = i.categoria || 'Insumos textiles';
+        const cat = i.categoria || 'Telas y fibras';
         const coincideCat = filtroCategoria === 'Todas' || cat === filtroCategoria;
         const coincideProv =
           filtroProveedor === 'Todos' ||
@@ -408,13 +422,7 @@ function InsumosView({ insumos, recargar }) {
 
   const abrirNuevo = () => {
     setEditId(null);
-    setForm({
-      nombre: '',
-      categoria: 'Insumos textiles',
-      unidad: 'Yardas',
-      costo_unitario: '',
-      proveedor: '',
-    });
+    setForm({ nombre: '', categoria: '', unidad: '', costo_unitario: '', proveedor: '' });
     setMostrarForm(true);
   };
 
@@ -422,7 +430,7 @@ function InsumosView({ insumos, recargar }) {
     setEditId(ins.id);
     setForm({
       nombre: ins.nombre || '',
-      categoria: ins.categoria || 'Insumos textiles',
+      categoria: ins.categoria || 'Telas y fibras',
       unidad: ins.unidad || 'Yardas',
       costo_unitario: ins.costo_unitario ?? '',
       proveedor: ins.proveedor || '',
@@ -452,13 +460,7 @@ function InsumosView({ insumos, recargar }) {
       const id = `INS-${Math.floor(1000 + Math.random() * 9000)}`;
       const { error } = await supabase.from('insumos').insert([{ id, ...datos }]);
       if (!error) {
-        setForm({
-          nombre: '',
-          categoria: 'Insumos textiles',
-          unidad: 'Yardas',
-          costo_unitario: '',
-          proveedor: '',
-        });
+        setForm({ nombre: '', categoria: '', unidad: '', costo_unitario: '', proveedor: '' });
         setMostrarForm(false);
         recargar();
       }
@@ -473,7 +475,6 @@ function InsumosView({ insumos, recargar }) {
 
   return (
     <div className="space-y-5">
-      {/* Encabezado */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-serif font-bold">Insumos</h2>
@@ -490,7 +491,6 @@ function InsumosView({ insumos, recargar }) {
         </button>
       </div>
 
-      {/* Formulario desplegable */}
       {mostrarForm && (
         <form
           onSubmit={guardar}
@@ -504,18 +504,23 @@ function InsumosView({ insumos, recargar }) {
             className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
           />
           <select
+            required
             value={form.categoria}
             onChange={(e) => setForm({ ...form, categoria: e.target.value })}
             className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
           >
-            <option value="Insumos textiles">Insumos textiles</option>
-            <option value="Abalorios">Abalorios</option>
+            <option value="">Categoría...</option>
+            {CATEGORIAS_INSUMOS.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
           </select>
           <select
+            required
             value={form.unidad}
             onChange={(e) => setForm({ ...form, unidad: e.target.value })}
             className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
           >
+            <option value="">Unidad...</option>
             <option value="Yardas">Yardas</option>
             <option value="Metros">Metros</option>
             <option value="Unidades">Unidades</option>
@@ -542,13 +547,13 @@ function InsumosView({ insumos, recargar }) {
         </form>
       )}
 
-      {/* Pestañas de Categoría */}
+      {/* Pestañas de las 4 categorías */}
       <div className="flex flex-wrap gap-2">
-        {['Todas', 'Insumos textiles', 'Abalorios'].map((cat) => (
+        {['Todas', ...CATEGORIAS_INSUMOS].map((cat) => (
           <button
             key={cat}
             onClick={() => setFiltroCategoria(cat)}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold border transition ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
               filtroCategoria === cat
                 ? 'bg-stone-900 text-white border-stone-900'
                 : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
@@ -587,7 +592,8 @@ function InsumosView({ insumos, recargar }) {
       {/* Tarjetas en cuadrícula */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {insumosFiltrados.map((i) => {
-          const esAbalorio = i.categoria === 'Abalorios';
+          const cat = i.categoria || 'Telas y fibras';
+          const badge = BADGE_CATEGORIA[cat] || BADGE_CATEGORIA['Telas y fibras'];
           return (
             <div
               key={i.id}
@@ -595,14 +601,8 @@ function InsumosView({ insumos, recargar }) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span
-                    className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full mb-1.5 ${
-                      esAbalorio
-                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                        : 'bg-sky-50 text-sky-700 border border-sky-200'
-                    }`}
-                  >
-                    {esAbalorio ? 'Abalorio' : 'Insumo textil'}
+                  <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border mb-1.5 ${badge}`}>
+                    {cat}
                   </span>
                   <h3 className="font-semibold text-stone-900 truncate">{i.nombre}</h3>
                   <p className="text-xs text-stone-500 mt-0.5 truncate">
@@ -649,17 +649,72 @@ function InsumosView({ insumos, recargar }) {
   );
 }
 
-function InventarioView({ productos, recargar }) {
+// =========================================================================
+// INVENTARIO VENTAS: Ficha de Prenda / Receta para Reproducir
+// (Sin valores iniciales prellenados)
+// =========================================================================
+function InventarioView({ productos, insumos, recargar }) {
+  const [mostrarForm, setMostrarForm] = useState(false);
+  const [verProducto, setVerProducto] = useState(null);
+
   const [form, setForm] = useState({
     nombre: '',
-    categoria: 'Blusa',
-    talla: 'M',
+    categoria: '',
+    talla: '',
     color: '',
-    stock: 1,
-    costo_materiales: '',
-    costo_mano_obra: '',
+    stock: '',
     precio_venta: '',
   });
+
+  // Receta de insumos
+  const [idInsumo, setIdInsumo] = useState('');
+  const [cantInsumo, setCantInsumo] = useState('');
+  const [recetaInsumos, setRecetaInsumos] = useState([]);
+
+  // Receta de mano de obra (horas por etapa)
+  const [horasMO, setHorasMO] = useState({});
+
+  const insumoSel = insumos.find((i) => i.id === idInsumo);
+
+  const agregarInsumoReceta = () => {
+    if (!insumoSel) return;
+    const cant = parseFloat(cantInsumo);
+    if (isNaN(cant) || cant <= 0) return;
+    const costoUnit = Number(insumoSel.costo_unitario) || 0;
+    setRecetaInsumos([
+      ...recetaInsumos,
+      {
+        id: insumoSel.id,
+        nombre: insumoSel.nombre,
+        unidad: insumoSel.unidad,
+        cantidad: cant,
+        costo_unitario: costoUnit,
+        subtotal: cant * costoUnit,
+      },
+    ]);
+    setIdInsumo('');
+    setCantInsumo('');
+  };
+
+  const quitarInsumoReceta = (idx) => {
+    setRecetaInsumos(recetaInsumos.filter((_, i) => i !== idx));
+  };
+
+  const costoMateriales = recetaInsumos.reduce((acc, it) => acc + it.subtotal, 0);
+  const recetaMO = PROCESOS_COSTURA.map((p) => {
+    const h = parseFloat(horasMO[p.id]) || 0;
+    return {
+      id: p.id,
+      proceso: p.nombre,
+      tarifa_hora: p.tarifa,
+      horas: h,
+      subtotal: h * p.tarifa,
+    };
+  }).filter((m) => m.horas > 0);
+  const costoManoObra = recetaMO.reduce((acc, m) => acc + m.subtotal, 0);
+  const costoElaboracion = costoMateriales + costoManoObra;
+  const precioVentaNum = parseFloat(form.precio_venta) || 0;
+  const gananciaEst = precioVentaNum - costoElaboracion;
 
   const guardar = async (e) => {
     e.preventDefault();
@@ -667,85 +722,379 @@ function InventarioView({ productos, recargar }) {
     const { error } = await supabase.from('productos_venta').insert([
       {
         id,
-        nombre: form.nombre,
-        categoria: form.categoria,
-        talla: form.talla,
-        color: form.color,
+        nombre: form.nombre.trim(),
+        categoria: form.categoria.trim() || null,
+        talla: form.talla.trim() || null,
+        color: form.color.trim() || null,
         stock: Number(form.stock) || 0,
-        costo_materiales: Number(form.costo_materiales) || 0,
-        costo_mano_obra: Number(form.costo_mano_obra) || 0,
-        precio_venta: Number(form.precio_venta) || 0,
+        costo_materiales: costoMateriales,
+        costo_mano_obra: costoManoObra,
+        precio_venta: precioVentaNum,
+        insumos_receta: recetaInsumos,
+        mano_obra_receta: recetaMO,
       },
     ]);
     if (!error) {
-      setForm({
-        nombre: '',
-        categoria: 'Blusa',
-        talla: 'M',
-        color: '',
-        stock: 1,
-        costo_materiales: '',
-        costo_mano_obra: '',
-        precio_venta: '',
-      });
+      setForm({ nombre: '', categoria: '', talla: '', color: '', stock: '', precio_venta: '' });
+      setRecetaInsumos([]);
+      setHorasMO({});
+      setMostrarForm(false);
       recargar();
+    } else {
+      alert('Error al guardar: ' + error.message);
     }
   };
 
   const eliminar = async (id) => {
+    if (!window.confirm('¿Eliminar esta prenda del inventario?')) return;
     await supabase.from('productos_venta').delete().eq('id', id);
     recargar();
   };
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-serif font-bold">Inventario de Ropa para Venta</h2>
-      <form onSubmit={guardar} className="bg-white p-5 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <input required placeholder="Nombre (ej. Blusa satinada)" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input placeholder="Categoría" value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input placeholder="Talla (S, M, L...)" value={form.talla} onChange={(e) => setForm({ ...form, talla: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input placeholder="Color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input type="number" placeholder="Stock" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input required type="number" step="0.01" placeholder="Costo materiales" value={form.costo_materiales} onChange={(e) => setForm({ ...form, costo_materiales: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input required type="number" step="0.01" placeholder="Costo mano de obra" value={form.costo_mano_obra} onChange={(e) => setForm({ ...form, costo_mano_obra: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <input required type="number" step="0.01" placeholder="Precio de venta" value={form.precio_venta} onChange={(e) => setForm({ ...form, precio_venta: e.target.value })} className="px-3 py-2 border border-stone-300 rounded-xl text-sm" />
-        <button className="md:col-span-4 bg-stone-900 text-white rounded-xl px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-1.5">
-          <Plus className="w-4 h-4" /> Guardar producto en inventario
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-serif font-bold">Inventario de Ropa para Venta</h2>
+          <p className="text-xs text-stone-500">
+            Guarda la receta exacta de insumos y mano de obra para reproducir cualquier prenda
+          </p>
+        </div>
+        <button
+          onClick={() => setMostrarForm(!mostrarForm)}
+          className="bg-stone-900 hover:bg-stone-800 text-white rounded-xl px-4 py-2 text-sm font-medium flex items-center gap-1.5"
+        >
+          {mostrarForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {mostrarForm ? 'Cerrar' : 'Nueva prenda'}
         </button>
-      </form>
-
-      <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-stone-50 border-b border-stone-200 text-stone-600">
-            <tr>
-              <th className="p-3">Prenda</th>
-              <th className="p-3">Talla / Color</th>
-              <th className="p-3">Stock</th>
-              <th className="p-3">Costo Total</th>
-              <th className="p-3">Precio Venta</th>
-              <th className="p-3">Ganancia</th>
-              <th className="p-3"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {productos.map((p) => (
-              <tr key={p.id}>
-                <td className="p-3 font-medium">{p.nombre}</td>
-                <td className="p-3">{p.talla} {p.color && `· ${p.color}`}</td>
-                <td className="p-3">{p.stock}</td>
-                <td className="p-3">C$ {Number(p.costo_total).toFixed(2)}</td>
-                <td className="p-3 font-semibold">C$ {Number(p.precio_venta).toFixed(2)}</td>
-                <td className="p-3 text-emerald-700 font-medium">C$ {Number(p.ganancia_estimada).toFixed(2)}</td>
-                <td className="p-3 text-right">
-                  <button onClick={() => eliminar(p.id)} className="text-stone-400 hover:text-red-600">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
+
+      {mostrarForm && (
+        <form
+          onSubmit={guardar}
+          className="bg-white p-5 rounded-2xl border-2 border-stone-200 space-y-5 shadow-sm"
+        >
+          {/* Datos básicos sin valores iniciales */}
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <input
+              required
+              placeholder="Nombre de la prenda"
+              value={form.nombre}
+              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
+            />
+            <input
+              placeholder="Categoría"
+              value={form.categoria}
+              onChange={(e) => setForm({ ...form, categoria: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+            <input
+              placeholder="Talla"
+              value={form.talla}
+              onChange={(e) => setForm({ ...form, talla: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+            <input
+              placeholder="Color"
+              value={form.color}
+              onChange={(e) => setForm({ ...form, color: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+            <input
+              type="number"
+              min="0"
+              placeholder="Stock"
+              value={form.stock}
+              onChange={(e) => setForm({ ...form, stock: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+            <input
+              required
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Precio de venta (C$)"
+              value={form.precio_venta}
+              onChange={(e) => setForm({ ...form, precio_venta: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
+            />
+          </div>
+
+          {/* Insumos usados */}
+          <div className="space-y-2.5 border-t border-stone-200 pt-4">
+            <h3 className="text-xs font-bold uppercase text-stone-500">
+              Insumos utilizados en esta prenda
+            </h3>
+            <div className="flex flex-col md:flex-row gap-2">
+              <select
+                value={idInsumo}
+                onChange={(e) => setIdInsumo(e.target.value)}
+                className="flex-1 px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              >
+                <option value="">Seleccionar insumo...</option>
+                {insumos.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.nombre} - C$ {Number(i.costo_unitario).toFixed(2)} / {i.unidad}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder={insumoSel ? `Cantidad (${insumoSel.unidad})` : 'Cantidad'}
+                value={cantInsumo}
+                onChange={(e) => setCantInsumo(e.target.value)}
+                className="md:w-44 px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              />
+              <button
+                type="button"
+                onClick={agregarInsumoReceta}
+                className="bg-stone-700 hover:bg-stone-600 text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-1"
+              >
+                <Plus className="w-4 h-4" /> Añadir
+              </button>
+            </div>
+
+            {recetaInsumos.length > 0 && (
+              <div className="border border-stone-200 rounded-xl overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-stone-50 border-b border-stone-200">
+                    <tr>
+                      <th className="p-2">Insumo</th>
+                      <th className="p-2">Cantidad</th>
+                      <th className="p-2 text-right">Subtotal</th>
+                      <th className="p-2 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {recetaInsumos.map((it, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2 font-medium">{it.nombre}</td>
+                        <td className="p-2">
+                          {it.cantidad} {it.unidad}
+                        </td>
+                        <td className="p-2 text-right">C$ {it.subtotal.toFixed(2)}</td>
+                        <td className="p-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => quitarInsumoReceta(idx)}
+                            className="text-stone-400 hover:text-red-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Mano de obra por etapa */}
+          <div className="space-y-2.5 border-t border-stone-200 pt-4">
+            <h3 className="text-xs font-bold uppercase text-stone-500">
+              Mano de obra (horas por etapa)
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
+              {PROCESOS_COSTURA.map((p) => (
+                <div key={p.id} className="border border-stone-200 rounded-xl p-2.5 bg-stone-50">
+                  <p className="text-xs font-semibold text-stone-800 truncate">{p.nombre}</p>
+                  <p className="text-[11px] text-stone-500 mb-1">C$ {p.tarifa.toFixed(2)}/hr</p>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    placeholder="Horas"
+                    value={horasMO[p.id] ?? ''}
+                    onChange={(e) => setHorasMO({ ...horasMO, [p.id]: e.target.value })}
+                    className="w-full px-2 py-1 border border-stone-300 rounded-lg text-xs bg-white"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Resumen de costos */}
+          <div className="bg-stone-50 border-l-4 border-stone-900 p-4 rounded-xl grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div>
+              <p className="text-xs text-stone-500">Materiales</p>
+              <p className="font-bold">C$ {costoMateriales.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Mano de obra</p>
+              <p className="font-bold">C$ {costoManoObra.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Costo elaboración</p>
+              <p className="font-bold text-stone-900">C$ {costoElaboracion.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Ganancia estimada</p>
+              <p className={`font-bold ${gananciaEst >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                C$ {gananciaEst.toFixed(2)}
+              </p>
+            </div>
+          </div>
+
+          <button className="w-full bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl px-4 py-2.5 text-sm font-semibold">
+            Guardar ficha de prenda
+          </button>
+        </form>
+      )}
+
+      {/* Tarjetas de prendas guardadas */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {productos.map((p) => (
+          <div
+            key={p.id}
+            className="bg-white rounded-2xl border border-stone-200 p-4 shadow-sm flex flex-col justify-between gap-3"
+          >
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-semibold text-stone-900">{p.nombre}</h3>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                  Stock: {p.stock}
+                </span>
+              </div>
+              <p className="text-xs text-stone-500 mt-0.5">
+                {[p.categoria, p.talla && `Talla ${p.talla}`, p.color].filter(Boolean).join(' · ')}
+              </p>
+              <div className="mt-3 pt-2 border-t border-stone-100 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Costo elaboración:</span>
+                  <span className="font-medium">
+                    C$ {Number(p.costo_total || 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Precio de venta:</span>
+                  <span className="font-bold text-stone-900">
+                    C$ {Number(p.precio_venta || 0).toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Ganancia:</span>
+                  <span className="font-semibold text-emerald-700">
+                    C$ {Number(p.ganancia_estimada || 0).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+              <button
+                onClick={() => setVerProducto(p)}
+                className="text-xs font-semibold text-stone-800 hover:underline flex items-center gap-1"
+              >
+                <Eye className="w-3.5 h-3.5" /> Ver receta
+              </button>
+              <button
+                onClick={() => eliminar(p.id)}
+                className="text-stone-400 hover:text-red-600 p-1"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+        {productos.length === 0 && (
+          <div className="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-stone-200 p-8 text-center text-sm text-stone-500">
+            No hay prendas registradas todavía.
+          </div>
+        )}
+      </div>
+
+      {/* Modal para ver la receta exacta y reproducir la prenda */}
+      {verProducto && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+              <div>
+                <h3 className="text-xl font-serif font-bold">{verProducto.nombre}</h3>
+                <p className="text-xs text-stone-500">
+                  {[verProducto.categoria, verProducto.talla && `Talla ${verProducto.talla}`, verProducto.color]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+              <button onClick={() => setVerProducto(null)} className="text-stone-400 hover:text-stone-900">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase text-stone-500 mb-2">Insumos necesarios</h4>
+              {Array.isArray(verProducto.insumos_receta) && verProducto.insumos_receta.length > 0 ? (
+                <table className="w-full text-xs text-left border border-stone-200">
+                  <thead className="bg-stone-50">
+                    <tr>
+                      <th className="p-2">Insumo</th>
+                      <th className="p-2">Cantidad</th>
+                      <th className="p-2 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {verProducto.insumos_receta.map((it, i) => (
+                      <tr key={i}>
+                        <td className="p-2 font-medium">{it.nombre}</td>
+                        <td className="p-2">
+                          {it.cantidad} {it.unidad}
+                        </td>
+                        <td className="p-2 text-right">C$ {Number(it.subtotal || 0).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-xs text-stone-500">Sin insumos detallados.</p>
+              )}
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase text-stone-500 mb-2">Mano de obra</h4>
+              {Array.isArray(verProducto.mano_obra_receta) && verProducto.mano_obra_receta.length > 0 ? (
+                <table className="w-full text-xs text-left border border-stone-200">
+                  <thead className="bg-stone-50">
+                    <tr>
+                      <th className="p-2">Etapa</th>
+                      <th className="p-2 text-center">Horas</th>
+                      <th className="p-2 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {verProducto.mano_obra_receta.map((m, i) => (
+                      <tr key={i}>
+                        <td className="p-2 font-medium">{m.proceso}</td>
+                        <td className="p-2 text-center">{m.horas}</td>
+                        <td className="p-2 text-right">C$ {Number(m.subtotal || 0).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-xs text-stone-500">Sin horas detalladas.</p>
+              )}
+            </div>
+
+            <div className="bg-stone-50 p-4 rounded-xl text-sm space-y-1">
+              <div className="flex justify-between">
+                <span>Costo elaboración:</span>
+                <strong>C$ {Number(verProducto.costo_total || 0).toFixed(2)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Precio de venta:</span>
+                <strong>C$ {Number(verProducto.precio_venta || 0).toFixed(2)}</strong>
+              </div>
+              <div className="flex justify-between text-emerald-700">
+                <span>Ganancia estimada:</span>
+                <strong>C$ {Number(verProducto.ganancia_estimada || 0).toFixed(2)}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
