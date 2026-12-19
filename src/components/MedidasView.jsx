@@ -144,7 +144,7 @@ export default function MedidasView({ clientes }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print-compacto">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <h2 className="text-2xl font-serif font-bold">Ficha de Medidas</h2>
         <div className="flex gap-2">
@@ -172,7 +172,7 @@ export default function MedidasView({ clientes }) {
 
       {/* Controles */}
       <div className="bg-white p-5 rounded-2xl border border-stone-200 space-y-4 print:hidden">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-4 gap-3 print:gap-1">
           <div>
             <label className="block text-xs font-semibold text-stone-600 mb-1">
               Cliente
