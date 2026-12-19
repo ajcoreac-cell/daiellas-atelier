@@ -22,6 +22,7 @@ import {
   Search,
   Pencil,
   Eye,
+  Bell,
 } from 'lucide-react';
 
 // =========================================================================
@@ -290,6 +291,26 @@ function DashboardView({ clientes, insumos, cotizaciones, productos, citas, onNa
     { label: 'Insumos', value: insumos.length, tab: 'insumos' },
   ];
 
+  // Recordatorios de entrega (vencidas, hoy o próximos 5 días)
+  const recordatorios = useMemo(() => {
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    return cotizaciones
+      .filter((c) => {
+        const est = (c.estado || '').toLowerCase();
+        if (est === 'cobrado' || est === 'cancelada' || !c.fecha_entrega) return false;
+        const entrega = new Date(`${c.fecha_entrega}T00:00:00`);
+        const dias = Math.ceil((entrega - hoy) / (1000 * 60 * 60 * 24));
+        return dias <= 5;
+      })
+      .map((c) => {
+        const entrega = new Date(`${c.fecha_entrega}T00:00:00`);
+        const dias = Math.ceil((entrega - hoy) / (1000 * 60 * 60 * 24));
+        return { ...c, dias };
+      })
+      .sort((a, b) => a.dias - b.dias);
+  }, [cotizaciones]);
+
   return (
     <div>
       <h2 className="text-2xl font-serif font-bold mb-6">Resumen de Daiellas</h2>
@@ -305,6 +326,49 @@ function DashboardView({ clientes, insumos, cotizaciones, productos, citas, onNa
           </button>
         ))}
       </div>
+
+      {recordatorios.length > 0 && (
+        <div className="mt-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold text-amber-900 text-sm flex items-center gap-1.5">
+              <Bell className="w-4 h-4" />
+              Recordatorios de Entrega ({recordatorios.length})
+            </h3>
+            <button
+              onClick={() => onNavigate('cotizaciones')}
+              className="text-xs font-semibold text-amber-800 hover:underline"
+            >
+              Ver historial
+            </button>
+          </div>
+          {recordatorios.map((r) => (
+            <div
+              key={r.id_cotizacion}
+              className="bg-white rounded-xl border border-amber-100 p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <div>
+                <span className="font-semibold text-stone-900">{r.cliente}</span>
+                <span className="text-stone-500 text-xs ml-2">
+                  {r.etapa_produccion || 'Gestión y compras'}
+                </span>
+              </div>
+              <span
+                className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                  r.dias <= 0
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {r.dias < 0
+                  ? `Vencida (${r.fecha_entrega})`
+                  : r.dias === 0
+                  ? '¡Entrega HOY!'
+                  : `En ${r.dias} día${r.dias === 1 ? '' : 's'} (${r.fecha_entrega})`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -774,7 +838,6 @@ function InventarioView({ productos, insumos, recargar }) {
           onSubmit={guardar}
           className="bg-white p-5 rounded-2xl border-2 border-stone-200 space-y-5 shadow-sm"
         >
-          {/* Datos básicos sin valores iniciales */}
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <input
               required
@@ -821,7 +884,6 @@ function InventarioView({ productos, insumos, recargar }) {
             />
           </div>
 
-          {/* Insumos usados */}
           <div className="space-y-2.5 border-t border-stone-200 pt-4">
             <h3 className="text-xs font-bold uppercase text-stone-500">
               Insumos utilizados en esta prenda
@@ -893,7 +955,6 @@ function InventarioView({ productos, insumos, recargar }) {
             )}
           </div>
 
-          {/* Mano de obra por etapa */}
           <div className="space-y-2.5 border-t border-stone-200 pt-4">
             <h3 className="text-xs font-bold uppercase text-stone-500">
               Mano de obra (horas por etapa)
@@ -917,7 +978,6 @@ function InventarioView({ productos, insumos, recargar }) {
             </div>
           </div>
 
-          {/* Resumen de costos */}
           <div className="bg-stone-50 border-l-4 border-stone-900 p-4 rounded-xl grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
             <div>
               <p className="text-xs text-stone-500">Materiales</p>
@@ -945,7 +1005,6 @@ function InventarioView({ productos, insumos, recargar }) {
         </form>
       )}
 
-      {/* Tarjetas de prendas guardadas */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {productos.map((p) => (
           <div
@@ -1006,7 +1065,6 @@ function InventarioView({ productos, insumos, recargar }) {
         )}
       </div>
 
-      {/* Modal para ver la receta exacta y reproducir la prenda */}
       {verProducto && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
