@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient';
 import { Save, Printer, Loader2 } from 'lucide-react';
 
 const CAMPOS_MEDIDAS = [
-  { key: 'm_cuello', label: 'Cuello' },
+  { key: 'm_cuello', label: 'Cuello', tieneSexta: true },
   { key: 'm_busto', label: 'Busto / Pecho' },
   { key: 'm_cintura', label: 'Cintura' },
   { key: 'm_cadera', label: 'Cadera' },
@@ -36,6 +36,12 @@ const MANGAS_KEYS = [
   { key: 'm_lm34_p', label: 'Manga 3/4' },
   { key: 'm_lml_p', label: 'Manga Larga' },
 ];
+
+const dividir = (val, n) => {
+  const num = parseFloat(val);
+  if (isNaN(num) || num <= 0) return '—';
+  return (num / n).toFixed(1);
+};
 
 export default function MedidasView({ clientes }) {
   const [idCliente, setIdCliente] = useState('');
@@ -221,7 +227,7 @@ export default function MedidasView({ clientes }) {
   };
 
   // =========================================================================
-  // IMPRESIÓN GARANTIZADA EN 1 SOLA HOJA (Ventana limpia)
+  // IMPRESIÓN EN 1 SOLA HOJA CON MITADES, CUARTAS Y SEXTAS (Cuello)
   // =========================================================================
   const imprimirFicha = () => {
     if (!clienteSel) {
@@ -229,45 +235,68 @@ export default function MedidasView({ clientes }) {
       return;
     }
 
-    const filasMedidas = [];
-    for (let i = 0; i < CAMPOS_MEDIDAS.length; i += 2) {
-      const a = CAMPOS_MEDIDAS[i];
-      const b = CAMPOS_MEDIDAS[i + 1];
-      filasMedidas.push(`
-        <tr>
-          <td class="lbl">${a.label}</td>
-          <td class="val">${valores[a.key] ?? ''}</td>
-          <td class="lbl">${b ? b.label : ''}</td>
-          <td class="val">${b ? (valores[b.key] ?? '') : ''}</td>
-        </tr>
-      `);
-    }
+    const mitad = Math.ceil(CAMPOS_MEDIDAS.length / 2);
+    const colIzq = CAMPOS_MEDIDAS.slice(0, mitad);
+    const colDer = CAMPOS_MEDIDAS.slice(mitad);
+
+    const renderTabla = (lista) => `
+      <table>
+        <thead>
+          <tr>
+            <th style="text-align:left;">Medida</th>
+            <th>cm</th>
+            <th>1/2</th>
+            <th>1/4</th>
+            <th>1/6</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${lista
+            .map((c) => {
+              const v = valores[c.key] ?? '';
+              return `
+                <tr>
+                  <td class="lbl">${c.label}</td>
+                  <td class="val">${v}</td>
+                  <td class="frac">${dividir(v, 2)}</td>
+                  <td class="frac">${dividir(v, 4)}</td>
+                  <td class="frac">${c.tieneSexta ? dividir(v, 6) : ''}</td>
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    `;
 
     const bloqueEntrega = fechaEntregaCot
       ? `<span><strong>Fecha Entrega (Cotización):</strong> ${fechaEntregaCot}</span>`
       : '';
 
-    const w = window.open('', '_blank', 'width=820,height=950');
+    const w = window.open('', '_blank', 'width=850,height=950');
     w.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Medidas_${clienteSel.nombre}</title>
           <style>
-            @page { size: letter portrait; margin: 0.4in; }
+            @page { size: letter portrait; margin: 0.35in; }
             * { box-sizing: border-box; font-family: Arial, sans-serif; color: #1c1917; }
-            body { margin: 0; padding: 0; font-size: 11px; }
-            .header { border-bottom: 2px solid #1c1917; padding-bottom: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
-            .header h1 { margin: 0; font-size: 18px; letter-spacing: 1px; }
-            .meta { display: flex; flex-wrap: wrap; gap: 16px; background: #f5f5f4; padding: 7px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 11px; }
-            h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #57534e; margin: 10px 0 4px; border-bottom: 1px solid #d6d3d1; padding-bottom: 2px; }
+            body { margin: 0; padding: 0; font-size: 10px; }
+            .header { border-bottom: 2px solid #1c1917; padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
+            .header h1 { margin: 0; font-size: 16px; letter-spacing: 0.8px; }
+            .meta { display: flex; flex-wrap: wrap; gap: 14px; background: #f5f5f4; padding: 6px 8px; border-radius: 5px; margin-bottom: 8px; font-size: 10.5px; }
+            h2 { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #57534e; margin: 8px 0 4px; border-bottom: 1px solid #d6d3d1; padding-bottom: 2px; }
+            .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
             table { width: 100%; border-collapse: collapse; }
-            td, th { border: 1px solid #d6d3d1; padding: 4px 6px; font-size: 11px; }
-            .lbl { background: #fafaf9; font-weight: bold; width: 32%; }
-            .val { width: 18%; text-align: center; font-weight: bold; }
+            th { background: #e7e5e4; font-size: 9.5px; padding: 3px 4px; border: 1px solid #d6d3d1; text-align: center; }
+            td { border: 1px solid #d6d3d1; padding: 3px 4px; font-size: 10px; }
+            .lbl { font-weight: bold; background: #fafaf9; }
+            .val { text-align: center; font-weight: bold; width: 38px; }
+            .frac { text-align: center; color: #44403c; width: 36px; }
             .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-            .box { border: 1px solid #d6d3d1; border-radius: 4px; padding: 6px 8px; }
-            .box-title { font-weight: bold; font-size: 10px; color: #57534e; margin-bottom: 3px; }
+            .box { border: 1px solid #d6d3d1; border-radius: 4px; padding: 5px 7px; font-size: 10px; }
+            .box-title { font-weight: bold; font-size: 9.5px; color: #57534e; margin-bottom: 2px; }
           </style>
         </head>
         <body>
@@ -283,20 +312,21 @@ export default function MedidasView({ clientes }) {
             ${bloqueEntrega}
           </div>
 
-          <h2>Medidas Principales (cm)</h2>
-          <table>
-            <tbody>${filasMedidas.join('')}</tbody>
-          </table>
+          <h2>Medidas Principales (cm) — con Mitades (1/2), Cuartas (1/4) y Sexta de Cuello (1/6)</h2>
+          <div class="two-col">
+            ${renderTabla(colIzq)}
+            ${renderTabla(colDer)}
+          </div>
 
           <h2>Medidas Adicionales</h2>
           <div class="grid3">
             <div class="box">
               <div class="box-title">${adicionales.m_largo_adic || 'Largo adicional'}</div>
-              <div><strong>${valores.m_largo_adic ?? '—'}</strong></div>
+              <div><strong>${valores.m_largo_adic ?? '—'}</strong> &nbsp;|&nbsp; 1/2: ${dividir(valores.m_largo_adic, 2)} &nbsp;|&nbsp; 1/4: ${dividir(valores.m_largo_adic, 4)}</div>
             </div>
             <div class="box">
               <div class="box-title">${adicionales.m_contorno_adic || 'Contorno adicional'}</div>
-              <div><strong>${valores.m_contorno_adic ?? '—'}</strong></div>
+              <div><strong>${valores.m_contorno_adic ?? '—'}</strong> &nbsp;|&nbsp; 1/2: ${dividir(valores.m_contorno_adic, 2)} &nbsp;|&nbsp; 1/4: ${dividir(valores.m_contorno_adic, 4)}</div>
             </div>
             <div class="box">
               <div class="box-title">Opción de Ruedo</div>
@@ -310,7 +340,8 @@ export default function MedidasView({ clientes }) {
               (m) => `
               <div class="box">
                 <div class="box-title">${m.label}</div>
-                <div>Largo: <strong>${mangas[m.key]?.largo || '—'}</strong> &nbsp;|&nbsp; Puño: <strong>${mangas[m.key]?.puno || '—'}</strong></div>
+                <div>Largo: <strong>${mangas[m.key]?.largo || '—'}</strong> (1/2: ${dividir(mangas[m.key]?.largo, 2)} · 1/4: ${dividir(mangas[m.key]?.largo, 4)})</div>
+                <div>Puño: <strong>${mangas[m.key]?.puno || '—'}</strong> (1/2: ${dividir(mangas[m.key]?.puno, 2)} · 1/4: ${dividir(mangas[m.key]?.puno, 4)})</div>
               </div>
             `
             ).join('')}
@@ -332,7 +363,7 @@ export default function MedidasView({ clientes }) {
         <div>
           <h2 className="text-2xl font-serif font-bold">Ficha de Medidas</h2>
           <p className="text-xs text-stone-500">
-            Registro de medidas por cliente
+            Cálculo automático de mitades (1/2), cuartas (1/4) y sexta de cuello (1/6)
           </p>
         </div>
         <button
@@ -426,26 +457,36 @@ export default function MedidasView({ clientes }) {
           )}
         </div>
 
-        {/* Medidas principales */}
+        {/* Medidas principales con mitades, cuartas y sexta (cuello) */}
         <div className="border-t border-stone-200 pt-3">
           <h3 className="text-xs font-bold uppercase text-stone-500 mb-2">
             Medidas Principales (cm)
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {CAMPOS_MEDIDAS.map((c) => (
-              <div key={c.key}>
-                <label className="block text-[11px] font-medium text-stone-600 truncate">
-                  {c.label}
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={valores[c.key] ?? ''}
-                  onChange={(e) => handleValor(c.key, e.target.value)}
-                  className="w-full px-2 py-1 border border-stone-300 rounded-lg text-sm"
-                />
-              </div>
-            ))}
+            {CAMPOS_MEDIDAS.map((c) => {
+              const v = valores[c.key] ?? '';
+              return (
+                <div key={c.key} className="border border-stone-100 rounded-xl p-2 bg-stone-50/60">
+                  <label className="block text-[11px] font-semibold text-stone-700 truncate">
+                    {c.label}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={v}
+                    onChange={(e) => handleValor(c.key, e.target.value)}
+                    className="w-full mt-0.5 px-2 py-1 border border-stone-300 rounded-lg text-sm bg-white"
+                  />
+                  <div className="flex flex-wrap gap-x-2 text-[10px] text-stone-500 mt-1">
+                    <span>1/2: <strong>{dividir(v, 2)}</strong></span>
+                    <span>1/4: <strong>{dividir(v, 4)}</strong></span>
+                    {c.tieneSexta && (
+                      <span className="text-amber-800">1/6: <strong>{dividir(v, 6)}</strong></span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -455,7 +496,7 @@ export default function MedidasView({ clientes }) {
             Medidas Adicionales
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            <div>
+            <div className="border border-stone-100 rounded-xl p-2 bg-stone-50/60">
               <input
                 type="text"
                 value={adicionales.m_largo_adic || ''}
@@ -463,18 +504,22 @@ export default function MedidasView({ clientes }) {
                   setAdicionales({ ...adicionales, m_largo_adic: e.target.value })
                 }
                 placeholder="Etiqueta largo adicional"
-                className="w-full text-[11px] font-medium text-stone-700 border-b border-stone-200 mb-0.5 focus:outline-none"
+                className="w-full text-[11px] font-semibold text-stone-700 bg-transparent border-b border-stone-200 mb-0.5 focus:outline-none"
               />
               <input
                 type="number"
                 step="0.1"
                 value={valores.m_largo_adic ?? ''}
                 onChange={(e) => handleValor('m_largo_adic', e.target.value)}
-                className="w-full px-2 py-1 border border-stone-300 rounded-lg text-sm"
+                className="w-full mt-0.5 px-2 py-1 border border-stone-300 rounded-lg text-sm bg-white"
               />
+              <div className="flex gap-x-2 text-[10px] text-stone-500 mt-1">
+                <span>1/2: <strong>{dividir(valores.m_largo_adic, 2)}</strong></span>
+                <span>1/4: <strong>{dividir(valores.m_largo_adic, 4)}</strong></span>
+              </div>
             </div>
 
-            <div>
+            <div className="border border-stone-100 rounded-xl p-2 bg-stone-50/60">
               <input
                 type="text"
                 value={adicionales.m_contorno_adic || ''}
@@ -482,19 +527,23 @@ export default function MedidasView({ clientes }) {
                   setAdicionales({ ...adicionales, m_contorno_adic: e.target.value })
                 }
                 placeholder="Etiqueta contorno adicional"
-                className="w-full text-[11px] font-medium text-stone-700 border-b border-stone-200 mb-0.5 focus:outline-none"
+                className="w-full text-[11px] font-semibold text-stone-700 bg-transparent border-b border-stone-200 mb-0.5 focus:outline-none"
               />
               <input
                 type="number"
                 step="0.1"
                 value={valores.m_contorno_adic ?? ''}
                 onChange={(e) => handleValor('m_contorno_adic', e.target.value)}
-                className="w-full px-2 py-1 border border-stone-300 rounded-lg text-sm"
+                className="w-full mt-0.5 px-2 py-1 border border-stone-300 rounded-lg text-sm bg-white"
               />
+              <div className="flex gap-x-2 text-[10px] text-stone-500 mt-1">
+                <span>1/2: <strong>{dividir(valores.m_contorno_adic, 2)}</strong></span>
+                <span>1/4: <strong>{dividir(valores.m_contorno_adic, 4)}</strong></span>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-stone-600">
+            <div className="border border-stone-100 rounded-xl p-2 bg-stone-50/60">
+              <label className="block text-[11px] font-semibold text-stone-700">
                 Opción de Ruedo
               </label>
               <select
@@ -502,7 +551,7 @@ export default function MedidasView({ clientes }) {
                 onChange={(e) =>
                   setOpciones({ ...opciones, m_ruedo_opcion: e.target.value })
                 }
-                className="w-full px-2 py-1 border border-stone-300 rounded-lg text-sm"
+                className="w-full mt-0.5 px-2 py-1 border border-stone-300 rounded-lg text-sm bg-white"
               >
                 <option value="Pantalon">Pantalón</option>
                 <option value="Vestido">Vestido</option>
@@ -536,6 +585,9 @@ export default function MedidasView({ clientes }) {
                       onChange={(e) => handleManga(m.key, 'largo', e.target.value)}
                       className="w-full px-2 py-1 border border-stone-300 rounded-lg text-xs bg-white"
                     />
+                    <div className="text-[9.5px] text-stone-500 mt-0.5">
+                      1/2: {dividir(mangas[m.key]?.largo, 2)} · 1/4: {dividir(mangas[m.key]?.largo, 4)}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[10px] text-stone-500">Puño</label>
@@ -546,6 +598,9 @@ export default function MedidasView({ clientes }) {
                       onChange={(e) => handleManga(m.key, 'puno', e.target.value)}
                       className="w-full px-2 py-1 border border-stone-300 rounded-lg text-xs bg-white"
                     />
+                    <div className="text-[9.5px] text-stone-500 mt-0.5">
+                      1/2: {dividir(mangas[m.key]?.puno, 2)} · 1/4: {dividir(mangas[m.key]?.puno, 4)}
+                    </div>
                   </div>
                 </div>
               </div>
