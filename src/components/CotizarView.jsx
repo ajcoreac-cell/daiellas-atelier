@@ -6,6 +6,7 @@ import { Plus, Trash2, Save, Loader2 } from 'lucide-react';
 export default function CotizarView({ clientes, insumos, recargar }) {
   const [idCliente, setIdCliente] = useState('');
   const [margenMO, setMargenMO] = useState(50);
+  const [fechaEntrega, setFechaEntrega] = useState('');
   const [retiroEnTaller, setRetiroEnTaller] = useState(false);
 
   // Prenda actual en edición
