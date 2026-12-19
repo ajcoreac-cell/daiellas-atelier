@@ -1,378 +1,386 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
-import { PROCESOS_COSTURA, calcularCostoEnvio } from '../constants';
+import { PROCESOS_COSTURA } from '../constants';
 import { Plus, Trash2, Save, Loader2 } from 'lucide-react';
 
 export default function CotizarView({ clientes, insumos, recargar }) {
-  const [idCliente, setIdCliente] = useState('');
-  const [margenMO, setMargenMO] = useState(50);
+  // Datos generales del pedido
+  const [cliente, setCliente] = useState('');
   const [fechaEntrega, setFechaEntrega] = useState('');
-  const [retiroEnTaller, setRetiroEnTaller] = useState(false);
-
-  // Prenda actual en edición
-  const [nombrePrenda, setNombrePrenda] = useState('');
-  const [horasMO, setHorasMO] = useState({});
-  const [idInsumo, setIdInsumo] = useState('');
-  const [colorInsumo, setColorInsumo] = useState('');
-  const [cantidadInsumo, setCantidadInsumo] = useState('1');
-  const [materialesActuales, setMaterialesActuales] = useState([]);
-
-  // Prendas agregadas a la cotización
-  const [prendasPedido, setPrendasPedido] = useState([]);
+  const [margenMO, setMargenMO] = useState(50);
+  const [envio, setEnvio] = useState(0);
+  const [anticipo, setAnticipo] = useState(0);
   const [guardando, setGuardando] = useState(false);
 
-  const clienteObj = clientes.find((c) => c.id === idCliente);
-  const municipio = clienteObj?.municipio || '';
-  const direccion = clienteObj?.direccion || '';
-  const insumoObj = insumos.find((i) => i.id === idInsumo);
+  // Prenda actual en armado
+  const [nombrePrenda, setNombrePrenda] = useState('');
+  const [idInsumoSel, setIdInsumoSel] = useState('');
+  const [colorInsumo, setColorInsumo] = useState('');
+  const [cantInsumo, setCantInsumo] = useState('');
+  const [materialesPrenda, setMaterialesPrenda] = useState([]);
+  const [horasMO, setHorasMO] = useState({});
 
-  const totalMOActual = PROCESOS_COSTURA.reduce((acc, p) => {
-    const h = parseFloat(horasMO[p.id]) || 0;
-    return acc + h * p.tarifa;
-  }, 0);
+  // Lista de prendas agregadas a esta cotización
+  const [prendas, setPrendas] = useState([]);
 
-  const agregarMaterial = () => {
-    if (!insumoObj) {
+  const clientesOrdenados = useMemo(
+    () => [...clientes].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '')),
+    [clientes]
+  );
+
+  const insumosOrdenados = useMemo(
+    () => [...insumos].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '')),
+    [insumos]
+  );
+
+  const insumoSeleccionado = insumos.find((i) => i.id === idInsumoSel);
+
+  const agregarMaterialAPrenda = () => {
+    if (!insumoSeleccionado) {
       alert('Selecciona un insumo.');
       return;
     }
-    let cant = parseFloat(cantidadInsumo);
-    if (isNaN(cant) || cant <= 0) {
-      alert('Ingresa una cantidad válida.');
+    const cantidad = parseFloat(cantInsumo);
+    if (isNaN(cantidad) || cantidad <= 0) {
+      alert('Ingresa una cantidad válida mayor a 0.');
       return;
     }
-    if (insumoObj.unidad === 'Unidades' || insumoObj.unidad === 'Conos') {
-      cant = Math.round(cant);
-    }
-    const costoUnit = Number(insumoObj.costo_unitario) || 0;
-    setMaterialesActuales([
-      ...materialesActuales,
+    const costoUnit = Number(insumoSeleccionado.costo_unitario) || 0;
+    setMaterialesPrenda([
+      ...materialesPrenda,
       {
-        id: insumoObj.id,
-        nombre: insumoObj.nombre,
+        insumo: insumoSeleccionado.nombre,
         color: colorInsumo.trim() || 'N/A',
-        proveedor: insumoObj.proveedor || 'N/A',
-        unidad: insumoObj.unidad,
-        cantidad: cant,
-        costoUnitario: costoUnit,
-        subtotal: cant * costoUnit,
+        proveedor: insumoSeleccionado.proveedor || 'N/A',
+        unidad: insumoSeleccionado.unidad || '',
+        cantidad,
+        costo_unitario: costoUnit,
+        subtotal: cantidad * costoUnit,
       },
     ]);
+    setIdInsumoSel('');
     setColorInsumo('');
-    setCantidadInsumo('1');
+    setCantInsumo('');
   };
 
-  const eliminarMaterial = (idx) => {
-    setMaterialesActuales(materialesActuales.filter((_, i) => i !== idx));
+  const quitarMaterialPrenda = (idx) => {
+    setMaterialesPrenda(materialesPrenda.filter((_, i) => i !== idx));
   };
 
-  const guardarPrendaEnPedido = () => {
-    if (!nombrePrenda.trim()) {
-      alert('Ingresa el nombre de la prenda.');
+  const agregarPrendaACotizacion = () => {
+    const nombre = nombrePrenda.trim();
+    if (!nombre) {
+      alert('Escribe el nombre de la prenda o pieza.');
       return;
     }
-    if (materialesActuales.length === 0) {
-      alert('Agrega al menos un material a esta prenda.');
-      return;
-    }
-
-    const detalleMO = PROCESOS_COSTURA.map((p) => {
-      const horas = parseFloat(horasMO[p.id]) || 0;
+    const manoObraPrenda = PROCESOS_COSTURA.map((p) => {
+      const h = parseFloat(horasMO[p.id]) || 0;
       return {
-        id: p.id,
-        nombre: p.nombre,
-        tarifa: p.tarifa,
-        horas,
-        subtotal: horas * p.tarifa,
+        id_proceso: p.id,
+        proceso: p.nombre,
+        tarifa_hora: p.tarifa,
+        horas: h,
+        pago_salario: h * p.tarifa,
       };
     }).filter((m) => m.horas > 0);
 
-    const totalMat = materialesActuales.reduce((acc, m) => acc + m.subtotal, 0);
+    if (materialesPrenda.length === 0 && manoObraPrenda.length === 0) {
+      alert('Agrega al menos un material o una etapa de mano de obra a la prenda.');
+      return;
+    }
 
-    setPrendasPedido([
-      ...prendasPedido,
+    const totalMat = materialesPrenda.reduce((a, m) => a + m.subtotal, 0);
+    const totalMO = manoObraPrenda.reduce((a, m) => a + m.pago_salario, 0);
+
+    setPrendas([
+      ...prendas,
       {
-        nombrePieza: nombrePrenda.trim(),
-        items: [...materialesActuales],
-        detalleMO,
-        totalMateriales: totalMat,
-        totalManoObra: totalMOActual,
+        nombre,
+        materiales: materialesPrenda,
+        manoObra: manoObraPrenda,
+        totalMat,
+        totalMO,
       },
     ]);
 
     setNombrePrenda('');
-    setMaterialesActuales([]);
+    setMaterialesPrenda([]);
     setHorasMO({});
   };
 
-  const eliminarPrenda = (idx) => {
-    setPrendasPedido(prendasPedido.filter((_, i) => i !== idx));
+  const quitarPrenda = (idx) => {
+    setPrendas(prendas.filter((_, i) => i !== idx));
   };
 
-  // Totales globales
-  const totalMatPedido = prendasPedido.reduce((acc, p) => acc + p.totalMateriales, 0);
-  const totalMOPedido = prendasPedido.reduce((acc, p) => acc + p.totalManoObra, 0);
+  // Totales globales de la cotización
+  const totalMateriales = prendas.reduce((a, p) => a + p.totalMat, 0);
+  const totalMOBase = prendas.reduce((a, p) => a + p.totalMO, 0);
   const margenNum = parseFloat(margenMO) || 0;
-  const gananciaLocal = totalMOPedido * (margenNum / 100);
-  const costoEnvio = calcularCostoEnvio(municipio, retiroEnTaller);
-  const granTotal = totalMatPedido + totalMOPedido + gananciaLocal + costoEnvio;
+  const gananciaLocal = totalMOBase * (margenNum / 100);
+  const envioNum = parseFloat(envio) || 0;
+  const totalVenta = totalMateriales + totalMOBase + gananciaLocal + envioNum;
+  const anticipoNum = Math.max(0, parseFloat(anticipo) || 0);
+  const saldoPendiente = Math.max(0, totalVenta - anticipoNum);
 
-  const guardarCotizacionFinal = async () => {
-    if (!clienteObj) {
-      alert('Selecciona un cliente antes de guardar.');
+  const generarCodigoCot = () => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `COT-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(
+      d.getHours()
+    )}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  };
+
+  const guardarCotizacionFinal = async (e) => {
+    e.preventDefault();
+    if (!cliente.trim()) {
+      alert('Selecciona o escribe el nombre del cliente.');
       return;
     }
-    if (prendasPedido.length === 0) {
-      alert('Agrega al menos una prenda al pedido.');
+    if (!fechaEntrega) {
+      alert('Selecciona la fecha de entrega del pedido.');
       return;
     }
+    if (prendas.length === 0) {
+      alert('Agrega al menos una prenda a la cotización antes de guardar.');
+      return;
+    }
+
+    const idCot = generarCodigoCot();
+    const estadoInicial =
+      saldoPendiente === 0 && anticipoNum > 0 ? 'Cobrado' : 'Pendiente';
 
     setGuardando(true);
-    const ahora = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const idCot = `COT-${ahora.getFullYear()}${pad(ahora.getMonth() + 1)}${pad(ahora.getDate())}-${pad(ahora.getHours())}${pad(ahora.getMinutes())}${pad(ahora.getSeconds())}`;
+    try {
+      const { error: errCot } = await supabase.from('cotizaciones').insert([
+        {
+          id_cotizacion: idCot,
+          cliente: cliente.trim(),
+          fecha: new Date().toISOString(),
+          fecha_entrega: fechaEntrega,
+          etapa_produccion: 'Gestión y compras',
+          total_materiales: totalMateriales,
+          total_mo_base: totalMOBase,
+          margen_mo_porc: margenNum,
+          ganancia_local: gananciaLocal,
+          envio: envioNum,
+          total_venta: totalVenta,
+          anticipo: anticipoNum,
+          saldo_pendiente: saldoPendiente,
+          estado: estadoInicial,
+        },
+      ]);
 
-    const { error: errCot } = await supabase.from('cotizaciones').insert([
-      {
-        id_cotizacion: idCot,
-        cliente: clienteObj.nombre,
-        fecha: ahora.toISOString(),
-        total_materiales: totalMatPedido,
-        total_mo_base: totalMOPedido,
-        margen_mo_porc: margenNum,
-        ganancia_local: gananciaLocal,
-        envio: costoEnvio,
-        total_venta: granTotal,
-        anticipo: 0,
-        saldo_pendiente: granTotal,
-        estado: 'Pendiente',
-      },
-    ]);
+      if (errCot) throw errCot;
 
-    if (errCot) {
+      const filasMat = [];
+      const filasMO = [];
+      prendas.forEach((p) => {
+        p.materiales.forEach((m) => {
+          filasMat.push({
+            id_cotizacion: idCot,
+            prenda: p.nombre,
+            insumo: m.insumo,
+            color: m.color,
+            proveedor: m.proveedor,
+            cantidad: m.cantidad,
+            unidad: m.unidad,
+            subtotal: m.subtotal,
+          });
+        });
+        p.manoObra.forEach((mo) => {
+          filasMO.push({
+            id_cotizacion: idCot,
+            prenda: p.nombre,
+            id_proceso: mo.id_proceso,
+            proceso: mo.proceso,
+            tarifa_hora: mo.tarifa_hora,
+            horas: mo.horas,
+            pago_salario: mo.pago_salario,
+          });
+        });
+      });
+
+      if (filasMat.length > 0) {
+        const { error: errMat } = await supabase
+          .from('detalle_materiales')
+          .insert(filasMat);
+        if (errMat) throw errMat;
+      }
+
+      if (filasMO.length > 0) {
+        const { error: errMO } = await supabase
+          .from('detalle_mano_obra')
+          .insert(filasMO);
+        if (errMO) throw errMO;
+      }
+
+      alert(`Cotización ${idCot} guardada correctamente.`);
+      setCliente('');
+      setFechaEntrega('');
+      setEnvio(0);
+      setAnticipo(0);
+      setMargenMO(50);
+      setPrendas([]);
+      setNombrePrenda('');
+      setMaterialesPrenda([]);
+      setHorasMO({});
+      recargar();
+    } catch (err) {
+      alert('Error al guardar la cotización: ' + err.message);
+    } finally {
       setGuardando(false);
-      alert('Error al guardar cotización: ' + errCot.message);
-      return;
     }
-
-    const filasMat = [];
-    const filasMO = [];
-    prendasPedido.forEach((p) => {
-      p.items.forEach((it) => {
-        filasMat.push({
-          id_cotizacion: idCot,
-          prenda: p.nombrePieza,
-          insumo: it.nombre,
-          color: it.color,
-          proveedor: it.proveedor,
-          cantidad: it.cantidad,
-          unidad: it.unidad,
-          subtotal: it.subtotal,
-        });
-      });
-      p.detalleMO.forEach((m) => {
-        filasMO.push({
-          id_cotizacion: idCot,
-          prenda: p.nombrePieza,
-          id_proceso: m.id,
-          proceso: m.nombre,
-          tarifa_hora: m.tarifa,
-          horas: m.horas,
-          pago_salario: m.subtotal,
-        });
-      });
-    });
-
-    if (filasMat.length > 0) await supabase.from('detalle_materiales').insert(filasMat);
-    if (filasMO.length > 0) await supabase.from('detalle_mano_obra').insert(filasMO);
-
-    setGuardando(false);
-    alert(`¡Cotización registrada con éxito!\nCódigo: ${idCot}\nTotal: C$ ${granTotal.toFixed(2)}`);
-    setPrendasPedido([]);
-    if (recargar) recargar();
   };
 
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-serif font-bold">Nueva Cotización</h2>
 
-      {/* Datos del cliente */}
-      <div className="bg-white p-5 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-stone-600 mb-1">Cliente</label>
-          <select
-            value={idCliente}
-            onChange={(e) => setIdCliente(e.target.value)}
-            className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
-          >
-            <option value="">-- Selecciona cliente --</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-stone-600 mb-1">Municipio</label>
-          <input
-            readOnly
-            value={municipio}
-            className="w-full px-3 py-2 border border-stone-200 bg-stone-100 rounded-xl text-sm font-semibold"
-          />
-        </div>
+      {/* Datos generales */}
+      <div className="bg-white p-5 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-4 gap-3">
         <div>
           <label className="block text-xs font-semibold text-stone-600 mb-1">
-            Margen Local (% MO)
+            Cliente
+          </label>
+          <input
+            list="lista-clientes-cot"
+            placeholder="Seleccionar o escribir cliente..."
+            value={cliente}
+            onChange={(e) => setCliente(e.target.value)}
+            className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
+          />
+          <datalist id="lista-clientes-cot">
+            {clientesOrdenados.map((c) => (
+              <option key={c.id} value={c.nombre} />
+            ))}
+          </datalist>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 mb-1">
+            Fecha de Entrega
+          </label>
+          <input
+            type="date"
+            required
+            value={fechaEntrega}
+            onChange={(e) => setFechaEntrega(e.target.value)}
+            className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm font-medium"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 mb-1">
+            Margen Mano de Obra (%)
           </label>
           <input
             type="number"
             min="0"
+            step="1"
             value={margenMO}
             onChange={(e) => setMargenMO(e.target.value)}
             className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
           />
         </div>
-        <div className="md:col-span-4">
-          <label className="block text-xs font-semibold text-stone-600 mb-1">Dirección</label>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 mb-1">
+            Costo de Envío (C$)
+          </label>
           <input
-            readOnly
-            value={direccion}
-            className="w-full px-3 py-2 border border-stone-200 bg-stone-100 rounded-xl text-sm"
+            type="number"
+            min="0"
+            step="0.01"
+            value={envio}
+            onChange={(e) => setEnvio(e.target.value)}
+            className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
           />
         </div>
       </div>
 
-      {/* Agregar prenda */}
-      <div className="bg-white p-5 rounded-2xl border-2 border-stone-200 space-y-4">
-        <h3 className="font-semibold text-stone-900">Agregar Prenda al Pedido</h3>
+      {/* Armador de prenda */}
+      <div className="bg-white p-5 rounded-2xl border border-stone-200 space-y-4">
+        <h3 className="font-serif font-bold text-lg text-stone-900">
+          Agregar Prenda / Pieza
+        </h3>
 
-        <div>
-          <label className="block text-xs font-semibold text-stone-600 mb-1">
-            Nombre de la Prenda
-          </label>
-          <input
-            type="text"
-            placeholder="Ej: Falda ejecutiva, Blusa, Vestido de noche"
-            value={nombrePrenda}
-            onChange={(e) => setNombrePrenda(e.target.value)}
-            className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
-          />
-        </div>
+        <input
+          placeholder="Nombre de la prenda (ej. Vestido de fiesta, Blazer, Pantalón)"
+          value={nombrePrenda}
+          onChange={(e) => setNombrePrenda(e.target.value)}
+          className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
+        />
 
-        {/* Mano de obra */}
-        <div>
-          <h4 className="text-xs font-bold uppercase text-stone-500 mb-2">
-            Mano de Obra (Horas por Etapa)
-          </h4>
-          <div className="overflow-x-auto border border-stone-200 rounded-xl">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-stone-50 border-b border-stone-200">
-                <tr>
-                  <th className="p-2.5">Etapa / Proceso</th>
-                  <th className="p-2.5">Tarifa/Hora</th>
-                  <th className="p-2.5 w-28">Horas</th>
-                  <th className="p-2.5 text-right">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {PROCESOS_COSTURA.map((p) => {
-                  const h = parseFloat(horasMO[p.id]) || 0;
-                  return (
-                    <tr key={p.id}>
-                      <td className="p-2.5 font-medium">{p.nombre}</td>
-                      <td className="p-2.5">C$ {p.tarifa.toFixed(2)}</td>
-                      <td className="p-2.5">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.25"
-                          value={horasMO[p.id] ?? ''}
-                          placeholder="0"
-                          onChange={(e) => setHorasMO({ ...horasMO, [p.id]: e.target.value })}
-                          className="w-24 px-2 py-1 border border-stone-300 rounded-lg text-center"
-                        />
-                      </td>
-                      <td className="p-2.5 text-right font-semibold">
-                        C$ {(h * p.tarifa).toFixed(2)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Materiales */}
-        <div className="space-y-3">
-          <h4 className="text-xs font-bold uppercase text-stone-500">Materiales de la Prenda</h4>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        {/* Materiales de la prenda */}
+        <div className="space-y-2.5 border-t border-stone-100 pt-3">
+          <p className="text-xs font-bold uppercase text-stone-500">Materiales</p>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
             <select
-              value={idInsumo}
-              onChange={(e) => setIdInsumo(e.target.value)}
+              value={idInsumoSel}
+              onChange={(e) => setIdInsumoSel(e.target.value)}
               className="md:col-span-2 px-3 py-2 border border-stone-300 rounded-xl text-sm"
             >
-              <option value="">-- Selecciona insumo --</option>
-              {insumos.map((i) => (
+              <option value="">Seleccionar insumo...</option>
+              {insumosOrdenados.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.nombre} - C$ {Number(i.costo_unitario).toFixed(2)} / {i.unidad}
+                  {i.nombre} — C$ {Number(i.costo_unitario).toFixed(2)}/{i.unidad}
                 </option>
               ))}
             </select>
             <input
-              placeholder="Color (ej: Azul marino)"
+              placeholder="Color"
               value={colorInsumo}
               onChange={(e) => setColorInsumo(e.target.value)}
               className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
             />
-            <div className="flex gap-2">
-              <input
-                type="number"
-                min="0.01"
-                step={insumoObj?.unidad === 'Unidades' || insumoObj?.unidad === 'Conos' ? '1' : '0.01'}
-                value={cantidadInsumo}
-                onChange={(e) => setCantidadInsumo(e.target.value)}
-                placeholder={insumoObj?.unidad || 'Cant.'}
-                className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
-              />
-              <button
-                type="button"
-                onClick={agregarMaterial}
-                className="bg-stone-700 hover:bg-stone-600 text-white px-3 rounded-xl flex items-center"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder={insumoSeleccionado ? `Cant. (${insumoSeleccionado.unidad})` : 'Cantidad'}
+              value={cantInsumo}
+              onChange={(e) => setCantInsumo(e.target.value)}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+            <button
+              type="button"
+              onClick={agregarMaterialAPrenda}
+              className="bg-stone-800 hover:bg-stone-700 text-white rounded-xl px-3 py-2 text-sm font-medium flex items-center justify-center gap-1"
+            >
+              <Plus className="w-4 h-4" /> Material
+            </button>
           </div>
 
-          {materialesActuales.length > 0 && (
-            <div className="overflow-x-auto border border-stone-200 rounded-xl">
-              <table className="w-full text-sm text-left">
+          {materialesPrenda.length > 0 && (
+            <div className="border border-stone-200 rounded-xl overflow-x-auto">
+              <table className="w-full text-xs text-left">
                 <thead className="bg-stone-50 border-b border-stone-200">
                   <tr>
-                    <th className="p-2.5">Material</th>
-                    <th className="p-2.5">Color</th>
-                    <th className="p-2.5">Cant.</th>
-                    <th className="p-2.5 text-right">Subtotal</th>
-                    <th className="p-2.5 w-12"></th>
+                    <th className="p-2">Insumo</th>
+                    <th className="p-2">Color</th>
+                    <th className="p-2">Cantidad</th>
+                    <th className="p-2 text-right">Subtotal</th>
+                    <th className="p-2 w-8"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {materialesActuales.map((m, idx) => (
-                    <tr key={idx}>
-                      <td className="p-2.5">{m.nombre}</td>
-                      <td className="p-2.5">{m.color}</td>
-                      <td className="p-2.5">
+                  {materialesPrenda.map((m, i) => (
+                    <tr key={i}>
+                      <td className="p-2 font-medium">{m.insumo}</td>
+                      <td className="p-2">{m.color}</td>
+                      <td className="p-2">
                         {m.cantidad} {m.unidad}
                       </td>
-                      <td className="p-2.5 text-right">C$ {m.subtotal.toFixed(2)}</td>
-                      <td className="p-2.5 text-right">
+                      <td className="p-2 text-right font-semibold">
+                        C$ {m.subtotal.toFixed(2)}
+                      </td>
+                      <td className="p-2 text-right">
                         <button
-                          onClick={() => eliminarMaterial(idx)}
+                          type="button"
+                          onClick={() => quitarMaterialPrenda(i)}
                           className="text-stone-400 hover:text-red-600"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </td>
                     </tr>
@@ -383,101 +391,141 @@ export default function CotizarView({ clientes, insumos, recargar }) {
           )}
         </div>
 
+        {/* Mano de obra de la prenda */}
+        <div className="space-y-2.5 border-t border-stone-100 pt-3">
+          <p className="text-xs font-bold uppercase text-stone-500">
+            Mano de Obra (horas por etapa)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
+            {PROCESOS_COSTURA.map((p) => (
+              <div
+                key={p.id}
+                className="border border-stone-200 rounded-xl p-2.5 bg-stone-50"
+              >
+                <p className="text-xs font-semibold text-stone-800 truncate">{p.nombre}</p>
+                <p className="text-[11px] text-stone-500 mb-1">
+                  C$ {p.tarifa.toFixed(2)}/hr
+                </p>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  placeholder="Horas"
+                  value={horasMO[p.id] ?? ''}
+                  onChange={(e) => setHorasMO({ ...horasMO, [p.id]: e.target.value })}
+                  className="w-full px-2 py-1 border border-stone-300 rounded-lg text-xs bg-white"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
         <button
           type="button"
-          onClick={guardarPrendaEnPedido}
-          className="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2.5 rounded-xl text-sm flex items-center justify-center gap-2"
+          onClick={agregarPrendaACotizacion}
+          className="w-full bg-stone-900 hover:bg-stone-800 text-white rounded-xl py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5"
         >
-          <Plus className="w-4 h-4" /> Guardar Prenda en la Cotización
+          <Plus className="w-4 h-4" /> Añadir esta prenda a la cotización
         </button>
       </div>
 
-      {/* Prendas agregadas */}
-      <div className="bg-white p-5 rounded-2xl border border-stone-200 space-y-4">
-        <h3 className="font-semibold text-stone-900">
-          Prendas en esta Cotización ({prendasPedido.length})
-        </h3>
-        <div className="overflow-x-auto border border-stone-200 rounded-xl">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-stone-50 border-b border-stone-200">
-              <tr>
-                <th className="p-2.5">Prenda</th>
-                <th className="p-2.5">Materiales</th>
-                <th className="p-2.5">Mano de Obra (Base)</th>
-                <th className="p-2.5 w-12"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {prendasPedido.map((p, idx) => (
-                <tr key={idx}>
-                  <td className="p-2.5 font-medium">{p.nombrePieza}</td>
-                  <td className="p-2.5">C$ {p.totalMateriales.toFixed(2)}</td>
-                  <td className="p-2.5">C$ {p.totalManoObra.toFixed(2)}</td>
-                  <td className="p-2.5 text-right">
-                    <button
-                      onClick={() => eliminarPrenda(idx)}
-                      className="text-stone-400 hover:text-red-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {prendasPedido.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="p-4 text-center text-stone-500">
-                    No hay prendas añadidas todavía.
-                  </td>
-                </tr>
+      {/* Prendas agregadas y resumen final */}
+      {prendas.length > 0 && (
+        <form
+          onSubmit={guardarCotizacionFinal}
+          className="bg-white p-5 rounded-2xl border-2 border-emerald-700/30 space-y-4"
+        >
+          <h3 className="font-serif font-bold text-lg text-emerald-900">
+            Resumen de la Cotización ({prendas.length}{' '}
+            {prendas.length === 1 ? 'prenda' : 'prendas'})
+          </h3>
+
+          <div className="space-y-2">
+            {prendas.map((p, idx) => (
+              <div
+                key={idx}
+                className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-stone-200 bg-stone-50 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-stone-900">{p.nombre}</p>
+                  <p className="text-xs text-stone-500">
+                    Materiales: C$ {p.totalMat.toFixed(2)} · Mano de obra: C${' '}
+                    {p.totalMO.toFixed(2)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => quitarPrenda(idx)}
+                  className="text-stone-400 hover:text-red-600 p-1"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm pt-2 border-t border-stone-200">
+            <div>
+              <p className="text-xs text-stone-500">Total Materiales</p>
+              <p className="font-bold">C$ {totalMateriales.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Mano de Obra Base</p>
+              <p className="font-bold">C$ {totalMOBase.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Ganancia Local ({margenNum}%)</p>
+              <p className="font-bold text-emerald-700">C$ {gananciaLocal.toFixed(2)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">Total Venta (con envío)</p>
+              <p className="text-lg font-bold text-stone-900">
+                C$ {totalVenta.toFixed(2)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-2 border-t border-stone-200">
+            <div className="w-full md:w-56">
+              <label className="block text-xs font-semibold text-stone-600 mb-1">
+                Anticipo inicial (C$)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={anticipo}
+                onChange={(e) => setAnticipo(e.target.value)}
+                className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm font-semibold"
+              />
+            </div>
+
+            <div className="text-right">
+              <p className="text-xs text-stone-500">Saldo Pendiente</p>
+              <p
+                className={`text-xl font-bold ${
+                  saldoPendiente > 0 ? 'text-red-600' : 'text-emerald-700'
+                }`}
+              >
+                C$ {saldoPendiente.toFixed(2)}
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={guardando}
+              className="bg-emerald-700 hover:bg-emerald-600 text-white px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {guardando ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
               )}
-            </tbody>
-          </table>
-        </div>
-
-        <label className="flex items-center gap-2 text-sm text-stone-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={retiroEnTaller}
-            onChange={(e) => setRetiroEnTaller(e.target.checked)}
-            className="w-4 h-4"
-          />
-          Retiro en taller (C$ 0 de envío)
-        </label>
-
-        {/* Totales */}
-        <div className="bg-stone-50 border-l-4 border-stone-900 p-4 rounded-xl space-y-1 text-sm">
-          <div className="flex justify-between">
-            <span>Total Insumos / Materiales:</span>
-            <span>C$ {totalMatPedido.toFixed(2)}</span>
+              Guardar Cotización
+            </button>
           </div>
-          <div className="flex justify-between">
-            <span>Mano de Obra Salarios (Base):</span>
-            <span>C$ {totalMOPedido.toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Ganancia Neta Local ({margenNum}%):</span>
-            <span>C$ {gananciaLocal.toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Envío ({retiroEnTaller ? 'Retiro' : municipio || 'N/A'}):</span>
-            <span>C$ {costoEnvio.toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between text-lg font-bold text-stone-900 pt-2 border-t border-stone-300 mt-2">
-            <span>Total Cotización:</span>
-            <span>C$ {granTotal.toFixed(2)}</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={guardarCotizacionFinal}
-          disabled={guardando}
-          className="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
-        >
-          {guardando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Guardar Cotización Final
-        </button>
-      </div>
+        </form>
+      )}
     </div>
   );
 }
