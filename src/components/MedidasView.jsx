@@ -41,8 +41,7 @@ export default function MedidasView({ clientes }) {
   const [idCliente, setIdCliente] = useState('');
   const [genero, setGenero] = useState('Mujer');
   const [fechaToma, setFechaToma] = useState('');
-  const [fechaTallaje, setFechaTallaje] = useState('');
-  const [fechaEntrega, setFechaEntrega] = useState('');
+  const [fechaEntregaCot, setFechaEntregaCot] = useState('');
 
   const [valores, setValores] = useState({});
   const [mangas, setMangas] = useState({
@@ -71,8 +70,7 @@ export default function MedidasView({ clientes }) {
   const limpiarFormulario = () => {
     setIdMedidaActual(null);
     setFechaToma('');
-    setFechaTallaje('');
-    setFechaEntrega('');
+    setFechaEntregaCot('');
     setValores({});
     setMangas({
       m_lmc_p: { largo: '', puno: '' },
@@ -96,6 +94,10 @@ export default function MedidasView({ clientes }) {
     const cargarFicha = async () => {
       setCargando(true);
       setMensaje('');
+
+      const cli = clientes.find((c) => c.id === idCliente);
+
+      // 1. Cargar medidas más recientes
       const { data: rows, error } = await supabase
         .from('medidas')
         .select('*')
@@ -112,8 +114,6 @@ export default function MedidasView({ clientes }) {
         if (data) {
           setIdMedidaActual(data.id_medida);
           setFechaToma(data.fecha_toma || '');
-          setFechaTallaje(data.fecha_tallaje || '');
-          setFechaEntrega(data.fecha_entrega || '');
 
           const dm = data.datos_medidas || {};
           setValores(dm.valores || {});
@@ -136,11 +136,30 @@ export default function MedidasView({ clientes }) {
           setMensaje('Sin medidas guardadas para este cliente y formato.');
         }
       }
+
+      // 2. Buscar si el cliente tiene una cotización con fecha de entrega
+      if (cli?.nombre) {
+        const { data: cots } = await supabase
+          .from('cotizaciones')
+          .select('fecha_entrega, estado')
+          .eq('cliente', cli.nombre)
+          .not('fecha_entrega', 'is', null)
+          .neq('estado', 'Cancelada')
+          .order('fecha_entrega', { ascending: false })
+          .limit(1);
+
+        if (cots && cots.length > 0 && cots[0].fecha_entrega) {
+          setFechaEntregaCot(cots[0].fecha_entrega);
+        } else {
+          setFechaEntregaCot('');
+        }
+      }
+
       setCargando(false);
     };
 
     cargarFicha();
-  }, [idCliente, genero]);
+  }, [idCliente, genero, clientes]);
 
   const handleValor = (key, val) => {
     setValores((prev) => ({ ...prev, [key]: val }));
@@ -173,8 +192,6 @@ export default function MedidasView({ clientes }) {
       nombre_cliente: clienteSel?.nombre || '',
       genero,
       fecha_toma: fechaToma || null,
-      fecha_tallaje: fechaTallaje || null,
-      fecha_entrega: fechaEntrega || null,
       datos_medidas: datosMedidas,
       fecha_actualizacion: new Date().toISOString(),
     };
@@ -203,47 +220,132 @@ export default function MedidasView({ clientes }) {
     }
   };
 
+  // =========================================================================
+  // IMPRESIÓN GARANTIZADA EN 1 SOLA HOJA (Ventana limpia)
+  // =========================================================================
   const imprimirFicha = () => {
-    window.print();
+    if (!clienteSel) {
+      alert('Selecciona un cliente para imprimir su ficha.');
+      return;
+    }
+
+    const filasMedidas = [];
+    for (let i = 0; i < CAMPOS_MEDIDAS.length; i += 2) {
+      const a = CAMPOS_MEDIDAS[i];
+      const b = CAMPOS_MEDIDAS[i + 1];
+      filasMedidas.push(`
+        <tr>
+          <td class="lbl">${a.label}</td>
+          <td class="val">${valores[a.key] ?? ''}</td>
+          <td class="lbl">${b ? b.label : ''}</td>
+          <td class="val">${b ? (valores[b.key] ?? '') : ''}</td>
+        </tr>
+      `);
+    }
+
+    const bloqueEntrega = fechaEntregaCot
+      ? `<span><strong>Fecha Entrega (Cotización):</strong> ${fechaEntregaCot}</span>`
+      : '';
+
+    const w = window.open('', '_blank', 'width=820,height=950');
+    w.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Medidas_${clienteSel.nombre}</title>
+          <style>
+            @page { size: letter portrait; margin: 0.4in; }
+            * { box-sizing: border-box; font-family: Arial, sans-serif; color: #1c1917; }
+            body { margin: 0; padding: 0; font-size: 11px; }
+            .header { border-bottom: 2px solid #1c1917; padding-bottom: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+            .header h1 { margin: 0; font-size: 18px; letter-spacing: 1px; }
+            .meta { display: flex; flex-wrap: wrap; gap: 16px; background: #f5f5f4; padding: 7px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 11px; }
+            h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #57534e; margin: 10px 0 4px; border-bottom: 1px solid #d6d3d1; padding-bottom: 2px; }
+            table { width: 100%; border-collapse: collapse; }
+            td, th { border: 1px solid #d6d3d1; padding: 4px 6px; font-size: 11px; }
+            .lbl { background: #fafaf9; font-weight: bold; width: 32%; }
+            .val { width: 18%; text-align: center; font-weight: bold; }
+            .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+            .box { border: 1px solid #d6d3d1; border-radius: 4px; padding: 6px 8px; }
+            .box-title { font-weight: bold; font-size: 10px; color: #57534e; margin-bottom: 3px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>DAIELLAS — Ficha de Medidas</h1>
+            <span>${idMedidaActual || 'Nueva ficha'} · ${genero}</span>
+          </div>
+
+          <div class="meta">
+            <span><strong>Cliente:</strong> ${clienteSel.nombre}</span>
+            ${clienteSel.telefono ? `<span><strong>Tel:</strong> ${clienteSel.telefono}</span>` : ''}
+            <span><strong>Fecha de Medida:</strong> ${fechaToma || '—'}</span>
+            ${bloqueEntrega}
+          </div>
+
+          <h2>Medidas Principales (cm)</h2>
+          <table>
+            <tbody>${filasMedidas.join('')}</tbody>
+          </table>
+
+          <h2>Medidas Adicionales</h2>
+          <div class="grid3">
+            <div class="box">
+              <div class="box-title">${adicionales.m_largo_adic || 'Largo adicional'}</div>
+              <div><strong>${valores.m_largo_adic ?? '—'}</strong></div>
+            </div>
+            <div class="box">
+              <div class="box-title">${adicionales.m_contorno_adic || 'Contorno adicional'}</div>
+              <div><strong>${valores.m_contorno_adic ?? '—'}</strong></div>
+            </div>
+            <div class="box">
+              <div class="box-title">Opción de Ruedo</div>
+              <div><strong>${opciones.m_ruedo_opcion || 'Pantalon'}</strong></div>
+            </div>
+          </div>
+
+          <h2>Mangas (Largo y Puño)</h2>
+          <div class="grid3">
+            ${MANGAS_KEYS.map(
+              (m) => `
+              <div class="box">
+                <div class="box-title">${m.label}</div>
+                <div>Largo: <strong>${mangas[m.key]?.largo || '—'}</strong> &nbsp;|&nbsp; Puño: <strong>${mangas[m.key]?.puno || '—'}</strong></div>
+              </div>
+            `
+            ).join('')}
+          </div>
+        </body>
+      </html>
+    `);
+    w.document.close();
+    w.focus();
+    setTimeout(() => {
+      w.print();
+      w.close();
+    }, 300);
   };
 
   return (
-    <div className="space-y-4 print-compacto">
-      {/* Encabezado visible en pantalla */}
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-serif font-bold">Ficha de Medidas</h2>
           <p className="text-xs text-stone-500">
-            Registro de medidas y fechas por cliente
+            Registro de medidas por cliente
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={imprimirFicha}
-            className="bg-stone-800 hover:bg-stone-700 text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-1.5"
-          >
-            <Printer className="w-4 h-4" /> Imprimir / PDF
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={imprimirFicha}
+          className="bg-stone-800 hover:bg-stone-700 text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-1.5"
+        >
+          <Printer className="w-4 h-4" /> Imprimir / PDF
+        </button>
       </div>
 
-      {/* Encabezado compacto solo para impresión */}
-      <div className="hidden print:block border-b border-stone-400 pb-1 mb-2">
-        <div className="flex justify-between items-baseline">
-          <h1 className="font-serif text-base font-bold">DAIELLAS — Ficha de Medidas</h1>
-          <span className="text-[10px] text-stone-600">
-            {idMedidaActual || 'Nueva ficha'} · {genero}
-          </span>
-        </div>
-        <div className="text-[10px] font-semibold mt-0.5">
-          Cliente: {clienteSel?.nombre || '—'}
-          {clienteSel?.telefono ? ` · Tel: ${clienteSel.telefono}` : ''}
-        </div>
-      </div>
-
-      {/* Selector de cliente y género (oculto al imprimir) */}
-      <div className="bg-white p-4 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-3 gap-3 print:hidden">
+      {/* Selector de cliente y género */}
+      <div className="bg-white p-4 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="md:col-span-2">
           <label className="block text-xs font-semibold text-stone-600 mb-1">
             Cliente
@@ -280,27 +382,26 @@ export default function MedidasView({ clientes }) {
       </div>
 
       {cargando && (
-        <p className="text-xs text-stone-500 flex items-center gap-2 print:hidden">
+        <p className="text-xs text-stone-500 flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" /> Cargando ficha...
         </p>
       )}
 
       {mensaje && !cargando && (
-        <p className="text-xs text-stone-600 bg-stone-100 border border-stone-200 rounded-xl px-3 py-2 print:hidden">
+        <p className="text-xs text-stone-600 bg-stone-100 border border-stone-200 rounded-xl px-3 py-2">
           {mensaje}
         </p>
       )}
 
-      {/* Formulario / Ficha imprimible */}
       <form
         onSubmit={guardarFicha}
-        className="bg-white p-5 print:p-2 rounded-2xl border border-stone-200 print:border-0 space-y-4 print:space-y-1.5"
+        className="bg-white p-5 rounded-2xl border border-stone-200 space-y-4"
       >
-        {/* Fechas */}
-        <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-3 print:gap-2 print-no-break">
+        {/* Solo Fecha de Medida, y Fecha de Entrega únicamente si existe en cotización */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-stone-600 mb-0.5">
-              Fecha de Toma
+              Fecha de Medida
             </label>
             <input
               type="date"
@@ -309,36 +410,28 @@ export default function MedidasView({ clientes }) {
               className="w-full px-2.5 py-1.5 border border-stone-300 rounded-xl text-sm"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-0.5">
-              Fecha de Tallaje
-            </label>
-            <input
-              type="date"
-              value={fechaTallaje}
-              onChange={(e) => setFechaTallaje(e.target.value)}
-              className="w-full px-2.5 py-1.5 border border-stone-300 rounded-xl text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-0.5">
-              Fecha de Entrega
-            </label>
-            <input
-              type="date"
-              value={fechaEntrega}
-              onChange={(e) => setFechaEntrega(e.target.value)}
-              className="w-full px-2.5 py-1.5 border border-stone-300 rounded-xl text-sm"
-            />
-          </div>
+
+          {fechaEntregaCot && (
+            <div>
+              <label className="block text-xs font-semibold text-amber-800 mb-0.5">
+                Fecha de Entrega (desde cotización)
+              </label>
+              <input
+                type="date"
+                readOnly
+                value={fechaEntregaCot}
+                className="w-full px-2.5 py-1.5 border border-amber-300 bg-amber-50 rounded-xl text-sm font-semibold text-amber-900"
+              />
+            </div>
+          )}
         </div>
 
-        {/* Medidas principales en 4 columnas al imprimir */}
-        <div className="border-t border-stone-200 pt-3 print:pt-1 print-no-break">
+        {/* Medidas principales */}
+        <div className="border-t border-stone-200 pt-3">
           <h3 className="text-xs font-bold uppercase text-stone-500 mb-2">
             Medidas Principales (cm)
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 print:grid-cols-4 gap-2.5 print:gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
             {CAMPOS_MEDIDAS.map((c) => (
               <div key={c.key}>
                 <label className="block text-[11px] font-medium text-stone-600 truncate">
@@ -356,12 +449,12 @@ export default function MedidasView({ clientes }) {
           </div>
         </div>
 
-        {/* Adicionales y opción de ruedo */}
-        <div className="border-t border-stone-200 pt-3 print:pt-1 print-no-break">
+        {/* Adicionales */}
+        <div className="border-t border-stone-200 pt-3">
           <h3 className="text-xs font-bold uppercase text-stone-500 mb-2">
             Medidas Adicionales
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-2.5 print:gap-1">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             <div>
               <input
                 type="text"
@@ -420,15 +513,15 @@ export default function MedidasView({ clientes }) {
         </div>
 
         {/* Mangas compuestas */}
-        <div className="border-t border-stone-200 pt-3 print:pt-1 print-no-break">
+        <div className="border-t border-stone-200 pt-3">
           <h3 className="text-xs font-bold uppercase text-stone-500 mb-2">
             Mangas (Largo y Puño)
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-2.5 print:gap-1">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {MANGAS_KEYS.map((m) => (
               <div
                 key={m.key}
-                className="border border-stone-200 rounded-xl p-2.5 print:p-1 bg-stone-50"
+                className="border border-stone-200 rounded-xl p-2.5 bg-stone-50"
               >
                 <p className="text-[11px] font-semibold text-stone-800 mb-1">
                   {m.label}
@@ -460,7 +553,7 @@ export default function MedidasView({ clientes }) {
           </div>
         </div>
 
-        <div className="flex justify-end pt-2 print:hidden">
+        <div className="flex justify-end pt-2">
           <button
             type="submit"
             disabled={guardando || !idCliente}
