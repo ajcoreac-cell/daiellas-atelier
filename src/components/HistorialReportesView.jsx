@@ -12,6 +12,15 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
+const ETAPAS_PRODUCCION = [
+  'Gestión y compras',
+  'Diseño y patronaje',
+  'Corte',
+  'Confección',
+  'Planchado',
+  'Listo para entrega',
+];
+
 export default function HistorialReportesView({ cotizaciones, clientes, recargar }) {
   const [anticiposEdit, setAnticiposEdit] = useState({});
   const [guardandoId, setGuardandoId] = useState(null);
@@ -33,6 +42,14 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
   const formatearFecha = (fechaIso) => {
     if (!fechaIso) return '';
     return new Date(fechaIso).toLocaleDateString('es-NI');
+  };
+
+  const diasParaEntrega = (fechaStr) => {
+    if (!fechaStr) return null;
+    const fechaHoy = new Date();
+    fechaHoy.setHours(0, 0, 0, 0);
+    const entrega = new Date(`${fechaStr}T00:00:00`);
+    return Math.ceil((entrega - fechaHoy) / (1000 * 60 * 60 * 24));
   };
 
   const guardarAnticipo = async (cot) => {
@@ -77,6 +94,18 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
       .eq('id_cotizacion', idCot);
     if (error) {
       alert('Error al cambiar estado: ' + error.message);
+    } else {
+      recargar();
+    }
+  };
+
+  const cambiarEtapa = async (idCot, nuevaEtapa) => {
+    const { error } = await supabase
+      .from('cotizaciones')
+      .update({ etapa_produccion: nuevaEtapa })
+      .eq('id_cotizacion', idCot);
+    if (error) {
+      alert('Error al actualizar etapa: ' + error.message);
     } else {
       recargar();
     }
@@ -291,17 +320,18 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
             <tr>
               <th className="p-3">Código</th>
               <th className="p-3">Cliente</th>
-              <th className="p-3">Fecha</th>
+              <th className="p-3">Fecha / Entrega</th>
               <th className="p-3 text-right">Total</th>
               <th className="p-3 text-center">Anticipo (C$)</th>
               <th className="p-3 text-right">Saldo</th>
-              <th className="p-3 text-center">Estado</th>
+              <th className="p-3 text-center">Estado / Etapa</th>
               <th className="p-3 text-center">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {cotizaciones.map((cot) => {
               const esCobrado = (cot.estado || '').toLowerCase() === 'cobrado';
+              const esAprobada = (cot.estado || '') === 'Aprobada';
               const saldo = Number(cot.saldo_pendiente) || 0;
               const valAnticipo =
                 anticiposEdit[cot.id_cotizacion] !== undefined
@@ -312,7 +342,31 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
                 <tr key={cot.id_cotizacion}>
                   <td className="p-3 font-mono text-xs text-stone-500">{cot.id_cotizacion}</td>
                   <td className="p-3 font-medium">{cot.cliente}</td>
-                  <td className="p-3 text-xs">{formatearFecha(cot.fecha)}</td>
+                  <td className="p-3 text-xs">
+                    <div>{formatearFecha(cot.fecha)}</div>
+                    {cot.fecha_entrega && (() => {
+                      const d = diasParaEntrega(cot.fecha_entrega);
+                      let color = 'text-stone-500';
+                      let etiqueta = '';
+                      if (!esCobrado && (cot.estado || '') !== 'Cancelada') {
+                        if (d < 0) {
+                          color = 'text-red-700 font-bold';
+                          etiqueta = `(Vencida hace ${Math.abs(d)}d)`;
+                        } else if (d === 0) {
+                          color = 'text-red-600 font-bold';
+                          etiqueta = '(¡ENTREGA HOY!)';
+                        } else if (d <= 3) {
+                          color = 'text-amber-700 font-bold';
+                          etiqueta = `(En ${d} día${d === 1 ? '' : 's'})`;
+                        }
+                      }
+                      return (
+                        <div className={`text-[11px] mt-0.5 ${color}`}>
+                          Entrega: {cot.fecha_entrega} {etiqueta}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td className="p-3 text-right font-semibold">
                     C$ {Number(cot.total_venta || 0).toFixed(2)}
                   </td>
@@ -359,13 +413,26 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
                     <select
                       value={cot.estado || 'Pendiente'}
                       onChange={(e) => cambiarEstado(cot.id_cotizacion, e.target.value)}
-                      className="px-2 py-1 rounded-lg text-xs font-semibold border border-stone-300 bg-white"
+                      className="px-2 py-1 rounded-lg text-xs font-semibold border border-stone-300 bg-white w-full"
                     >
                       <option value="Pendiente">Pendiente</option>
                       <option value="Aprobada">Aprobada</option>
                       <option value="Cobrado">Cobrado</option>
                       <option value="Cancelada">Cancelada</option>
                     </select>
+                    {esAprobada && (
+                      <select
+                        value={cot.etapa_produccion || 'Gestión y compras'}
+                        onChange={(e) => cambiarEtapa(cot.id_cotizacion, e.target.value)}
+                        className="mt-1.5 block w-full px-2 py-1 rounded-lg text-[11px] font-semibold border border-amber-300 bg-amber-50 text-amber-900"
+                      >
+                        {ETAPAS_PRODUCCION.map((et) => (
+                          <option key={et} value={et}>
+                            {et}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td className="p-3">
                     <div className="flex items-center justify-center gap-2">
@@ -517,6 +584,7 @@ export default function HistorialReportesView({ cotizaciones, clientes, recargar
                 </h3>
                 <p className="text-xs text-stone-500">
                   {cotModal.cliente} · {formatearFecha(cotModal.fecha)} · {cotModal.estado}
+                  {cotModal.fecha_entrega ? ` · Entrega: ${cotModal.fecha_entrega}` : ''}
                 </p>
               </div>
               <button
