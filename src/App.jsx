@@ -181,26 +181,43 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col md:flex-row">
-      {/* Header móvil */}
-      <header className="md:hidden flex items-center justify-between bg-stone-900 text-white px-4 py-3 sticky top-0 z-20 print:hidden">
+      {/* Header móvil (fijo arriba) */}
+      <header className="md:hidden flex items-center justify-between bg-stone-900 text-white px-4 py-3 sticky top-0 z-30 print:hidden">
         <span className="font-serif text-xl font-bold tracking-wide">Daiellas</span>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Abrir menú">
           {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
       </header>
 
-      {/* Sidebar */}
+      {/* Fondo oscuro solo en móvil cuando el menú está abierto */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden print:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Sidebar: flotante encima de todo en móvil, fijo a la izquierda en PC */}
       <aside
         className={`${
-          mobileMenuOpen ? 'block' : 'hidden'
-        } md:flex md:flex-col w-full md:w-64 bg-stone-900 text-stone-100 md:min-h-screen p-4 shrink-0 print:hidden`}
+          mobileMenuOpen ? 'fixed inset-y-0 left-0 z-50 flex' : 'hidden'
+        } md:static md:flex md:flex-col flex-col w-64 max-w-[82vw] bg-stone-900 text-stone-100 md:min-h-screen p-4 shrink-0 shadow-2xl md:shadow-none print:hidden`}
       >
-        <div className="hidden md:block mb-8 px-2 pt-2">
-          <h1 className="font-serif text-2xl font-bold tracking-wide text-white">Daiellas</h1>
-          <p className="text-xs text-stone-400">Control de Atelier</p>
+        <div className="flex items-center justify-between mb-8 px-2 pt-2">
+          <div>
+            <h1 className="font-serif text-2xl font-bold tracking-wide text-white">Daiellas</h1>
+            <p className="text-xs text-stone-400">Control de Atelier</p>
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden text-stone-400 hover:text-white p-1"
+            aria-label="Cerrar menú"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        <nav className="space-y-1 flex-1">
+        <nav className="space-y-1 flex-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -715,7 +732,6 @@ function InsumosView({ insumos, recargar }) {
 
 // =========================================================================
 // INVENTARIO VENTAS: Ficha de Prenda / Receta para Reproducir
-// (Sin valores iniciales prellenados)
 // =========================================================================
 function InventarioView({ productos, insumos, recargar }) {
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -730,12 +746,9 @@ function InventarioView({ productos, insumos, recargar }) {
     precio_venta: '',
   });
 
-  // Receta de insumos
   const [idInsumo, setIdInsumo] = useState('');
   const [cantInsumo, setCantInsumo] = useState('');
   const [recetaInsumos, setRecetaInsumos] = useState([]);
-
-  // Receta de mano de obra (horas por etapa)
   const [horasMO, setHorasMO] = useState({});
 
   const insumoSel = insumos.find((i) => i.id === idInsumo);
