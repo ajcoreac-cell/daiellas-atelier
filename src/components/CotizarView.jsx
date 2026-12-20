@@ -1,7 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import { PROCESOS_COSTURA } from '../constants';
-import { Plus, Trash2, Save, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Save, Loader2, X } from 'lucide-react';
+
+const CATEGORIAS_INSUMOS = [
+  'Telas y fibras',
+  'Hilos y cintas',
+  'Avíos funcionales',
+  'Abalorios',
+];
 
 export default function CotizarView({ clientes, insumos, recargar }) {
   // Datos generales del pedido
@@ -23,6 +30,17 @@ export default function CotizarView({ clientes, insumos, recargar }) {
   // Lista de prendas agregadas a esta cotización
   const [prendas, setPrendas] = useState([]);
 
+  // Modal para crear un insumo nuevo sin salir de la cotización
+  const [mostrarNuevoInsumo, setMostrarNuevoInsumo] = useState(false);
+  const [guardandoInsumo, setGuardandoInsumo] = useState(false);
+  const [nuevoInsumo, setNuevoInsumo] = useState({
+    nombre: '',
+    categoria: 'Telas y fibras',
+    unidad: 'Yardas',
+    costo_unitario: '',
+    proveedor: '',
+  });
+
   const clientesOrdenados = useMemo(
     () => [...clientes].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '')),
     [clientes]
@@ -34,6 +52,40 @@ export default function CotizarView({ clientes, insumos, recargar }) {
   );
 
   const insumoSeleccionado = insumos.find((i) => i.id === idInsumoSel);
+
+  const crearInsumoRapido = async (e) => {
+    e.preventDefault();
+    if (!nuevoInsumo.nombre.trim()) return;
+    setGuardandoInsumo(true);
+    const id = `INS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const datos = {
+      id,
+      nombre: nuevoInsumo.nombre.trim(),
+      categoria: nuevoInsumo.categoria,
+      unidad: nuevoInsumo.unidad,
+      costo_unitario: Number(nuevoInsumo.costo_unitario) || 0,
+      proveedor: nuevoInsumo.proveedor.trim() || null,
+    };
+
+    const { error } = await supabase.from('insumos').insert([datos]);
+    setGuardandoInsumo(false);
+
+    if (error) {
+      alert('Error al crear el insumo: ' + error.message);
+      return;
+    }
+
+    await recargar();
+    setIdInsumoSel(id);
+    setNuevoInsumo({
+      nombre: '',
+      categoria: 'Telas y fibras',
+      unidad: 'Yardas',
+      costo_unitario: '',
+      proveedor: '',
+    });
+    setMostrarNuevoInsumo(false);
+  };
 
   const agregarMaterialAPrenda = () => {
     if (!insumoSeleccionado) {
@@ -313,7 +365,16 @@ export default function CotizarView({ clientes, insumos, recargar }) {
 
         {/* Materiales de la prenda */}
         <div className="space-y-2.5 border-t border-stone-100 pt-3">
-          <p className="text-xs font-bold uppercase text-stone-500">Materiales</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase text-stone-500">Materiales</p>
+            <button
+              type="button"
+              onClick={() => setMostrarNuevoInsumo(true)}
+              className="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Crear insumo nuevo
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
             <select
               value={idInsumoSel}
@@ -525,6 +586,101 @@ export default function CotizarView({ clientes, insumos, recargar }) {
             </button>
           </div>
         </form>
+      )}
+
+      {/* Modal rápido para agregar insumo inexistente */}
+      {mostrarNuevoInsumo && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={crearInsumoRapido}
+            className="bg-white rounded-2xl w-full max-w-md p-5 space-y-3 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+              <h3 className="font-serif font-bold text-lg text-stone-900">
+                Nuevo Insumo Rápido
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMostrarNuevoInsumo(false)}
+                className="text-stone-400 hover:text-stone-900"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <input
+              required
+              placeholder="Nombre del material"
+              value={nuevoInsumo.nombre}
+              onChange={(e) => setNuevoInsumo({ ...nuevoInsumo, nombre: e.target.value })}
+              className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
+            />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                value={nuevoInsumo.categoria}
+                onChange={(e) => setNuevoInsumo({ ...nuevoInsumo, categoria: e.target.value })}
+                className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              >
+                {CATEGORIAS_INSUMOS.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+
+              <select
+                value={nuevoInsumo.unidad}
+                onChange={(e) => setNuevoInsumo({ ...nuevoInsumo, unidad: e.target.value })}
+                className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              >
+                <option value="Yardas">Yardas</option>
+                <option value="Metros">Metros</option>
+                <option value="Unidades">Unidades</option>
+                <option value="Conos">Conos</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                required
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Costo unitario (C$)"
+                value={nuevoInsumo.costo_unitario}
+                onChange={(e) =>
+                  setNuevoInsumo({ ...nuevoInsumo, costo_unitario: e.target.value })
+                }
+                className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              />
+              <input
+                placeholder="Proveedor (opcional)"
+                value={nuevoInsumo.proveedor}
+                onChange={(e) =>
+                  setNuevoInsumo({ ...nuevoInsumo, proveedor: e.target.value })
+                }
+                className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setMostrarNuevoInsumo(false)}
+                className="px-4 py-2 rounded-xl text-sm border border-stone-300 text-stone-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={guardandoInsumo}
+                className="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {guardandoInsumo && <Loader2 className="w-4 h-4 animate-spin" />}
+                Guardar y seleccionar
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );
