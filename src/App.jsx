@@ -42,7 +42,10 @@ function LoginScreen({ onVolverTienda }) {
     e.preventDefault();
     setLoading(true);
     setError('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     if (error) setError(error.message);
     setLoading(false);
   };
@@ -538,7 +541,6 @@ function VentasView({ ventas, productos, recargar }) {
       return;
     }
 
-    // Descontar stock automáticamente
     await supabase
       .from('productos_venta')
       .update({ stock: Math.max(0, Number(prodSel.stock) - cant) })
@@ -1016,12 +1018,13 @@ function InsumosView({ insumos, recargar }) {
 }
 
 // =========================================================================
-// INVENTARIO & TIENDA: Categorías dinámicas + Foto + Visibilidad + Receta
+// INVENTARIO & TIENDA: Categorías dinámicas + Subir foto + Visibilidad + Receta
 // =========================================================================
 function InventarioView({ productos, categorias, insumos, recargar }) {
   const [mostrarForm, setMostrarForm] = useState(false);
   const [verProducto, setVerProducto] = useState(null);
   const [nuevaCat, setNuevaCat] = useState('');
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
 
   const [form, setForm] = useState({
     nombre: '',
@@ -1041,6 +1044,32 @@ function InventarioView({ productos, categorias, insumos, recargar }) {
   const [horasMO, setHorasMO] = useState({});
 
   const insumoSel = insumos.find((i) => i.id === idInsumo);
+
+  const subirFotoProducto = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSubiendoFoto(true);
+    const ext = file.name.split('.').pop();
+    const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from('productos')
+      .upload(nombreArchivo, file, { upsert: true });
+
+    if (error) {
+      setSubiendoFoto(false);
+      alert('Error al subir la foto: ' + error.message);
+      return;
+    }
+
+    const { data } = supabase.storage
+      .from('productos')
+      .getPublicUrl(nombreArchivo);
+
+    setForm((prev) => ({ ...prev, imagen_url: data.publicUrl }));
+    setSubiendoFoto(false);
+  };
 
   const agregarCategoria = async (e) => {
     e.preventDefault();
@@ -1254,13 +1283,42 @@ function InventarioView({ productos, categorias, insumos, recargar }) {
               onChange={(e) => setForm({ ...form, precio_venta: e.target.value })}
               className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
             />
-            <input
-              type="url"
-              placeholder="URL de foto (opcional)"
-              value={form.imagen_url}
-              onChange={(e) => setForm({ ...form, imagen_url: e.target.value })}
-              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-3"
-            />
+
+            {/* Subir foto directo a Supabase Storage */}
+            <div className="md:col-span-3 flex flex-wrap items-center gap-3">
+              <label className="cursor-pointer bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+                {subiendoFoto ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Plus className="w-4 h-4" />
+                )}
+                {subiendoFoto ? 'Subiendo...' : form.imagen_url ? 'Cambiar foto' : 'Subir foto'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={subirFotoProducto}
+                  className="hidden"
+                />
+              </label>
+
+              {form.imagen_url && (
+                <div className="flex items-center gap-2">
+                  <img
+                    src={form.imagen_url}
+                    alt="Vista previa"
+                    className="w-10 h-10 object-cover rounded-lg border border-stone-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, imagen_url: '' }))}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              )}
+            </div>
+
             <input
               placeholder="Descripción corta para la tienda (opcional)"
               value={form.descripcion}
