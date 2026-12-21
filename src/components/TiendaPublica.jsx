@@ -195,7 +195,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
         </p>
         <a
           href={`https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(
-            'Hola Daiellas, me gustaría consultar sobre una pieza o diseño a medida.'
+            'Hola Daiellas, me gustaría consultar sobre una prenda o diseño a medida.'
           )}`}
           target="_blank"
           rel="noopener noreferrer"
