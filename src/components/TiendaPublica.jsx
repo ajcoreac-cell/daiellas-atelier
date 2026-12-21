@@ -61,7 +61,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
               DAIELLAS
             </span>
             <span className="text-[10px] uppercase tracking-[0.28em] text-[#9A7B56]">
-              Couture &amp; Boutique
+              Couture &amp; Atelier
             </span>
           </div>
 
