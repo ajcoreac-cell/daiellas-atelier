@@ -61,7 +61,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
               DAIELLAS
             </span>
             <span className="text-[10px] uppercase tracking-[0.28em] text-[#9A7B56]">
-              Atelier &amp; Boutique
+              Couture &amp; Boutique
             </span>
           </div>
 
@@ -80,7 +80,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
           Colección Disponible
         </p>
         <h1 className="font-serif text-4xl md:text-5xl font-light tracking-tight text-stone-900 max-w-2xl mx-auto leading-tight">
-          Piezas atemporales y accesorios seleccionados
+          Prendas atemporales y accesorios seleccionados
         </h1>
         <p className="text-sm text-stone-500 max-w-lg mx-auto mt-4 leading-relaxed">
           Explora nuestras prendas y accesorios disponibles para entrega inmediata.
@@ -178,7 +178,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
         ) : (
           <div className="text-center py-20 bg-white rounded-3xl border border-stone-200/70">
             <p className="font-serif text-xl text-stone-700">
-              No hay piezas disponibles en esta categoría
+              No hay prendas disponibles en esta categoría
             </p>
             <p className="text-xs text-stone-400 mt-2">
               Prueba seleccionando &ldquo;Todo&rdquo; o contáctanos para un diseño a medida.
