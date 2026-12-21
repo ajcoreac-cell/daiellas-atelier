@@ -119,13 +119,14 @@ function LoginScreen({ onVolverTienda }) {
 }
 
 // =========================================================================
-// 2. APLICACIÓN PRINCIPAL (Vitrina Pública + Panel Privado)
+// 2. APLICACIÓN PRINCIPAL (Vitrina Pública en "/" + Admin en "/admin")
 // =========================================================================
 export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [mostrarLogin, setMostrarLogin] = useState(false);
-  const [verTiendaAdmin, setVerTiendaAdmin] = useState(false);
+  const [esRutaAdmin, setEsRutaAdmin] = useState(
+    () => window.location.pathname.replace(/\/+$/, '') === '/admin'
+  );
   const [activeTab, setActiveTab] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -141,6 +142,19 @@ export default function App() {
   const [ventas, setVentas] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
 
+  const irARuta = (ruta) => {
+    window.history.pushState({}, '', ruta);
+    setEsRutaAdmin(ruta === '/admin');
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setEsRutaAdmin(window.location.pathname.replace(/\/+$/, '') === '/admin');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -151,7 +165,6 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
-      if (session) setMostrarLogin(false);
     });
 
     return () => subscription.unsubscribe();
@@ -200,37 +213,20 @@ export default function App() {
     );
   }
 
-  // Si no hay sesión: mostrar la vitrina pública o la pantalla de login
-  if (!session) {
-    if (mostrarLogin) {
-      return <LoginScreen onVolverTienda={() => setMostrarLogin(false)} />;
-    }
+  // 1. Si la URL NO es /admin → SIEMPRE mostrar la Tienda Pública
+  if (!esRutaAdmin) {
     return (
       <TiendaPublica
         productos={productos}
         categorias={categorias}
-        onAbrirAdmin={() => setMostrarLogin(true)}
+        onAbrirAdmin={() => irARuta('/admin')}
       />
     );
   }
 
-  // Si el admin quiere previsualizar cómo ven la tienda los clientes
-  if (verTiendaAdmin) {
-    return (
-      <div>
-        <button
-          onClick={() => setVerTiendaAdmin(false)}
-          className="fixed bottom-5 right-5 z-50 bg-stone-900 text-white px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl flex items-center gap-1.5"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Volver al Panel
-        </button>
-        <TiendaPublica
-          productos={productos}
-          categorias={categorias}
-          onAbrirAdmin={() => setVerTiendaAdmin(false)}
-        />
-      </div>
-    );
+  // 2. Si la URL ES /admin pero no hay sesión → mostrar Login
+  if (!session) {
+    return <LoginScreen onVolverTienda={() => irARuta('/')} />;
   }
 
   const navItems = [
@@ -288,7 +284,7 @@ export default function App() {
 
         <button
           onClick={() => {
-            setVerTiendaAdmin(true);
+            irARuta('/');
             setMobileMenuOpen(false);
           }}
           className="mb-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-[#9A7B56] hover:bg-[#8A6D4A] text-white flex items-center justify-center gap-1.5 transition"
