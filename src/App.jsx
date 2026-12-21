@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import { PROCESOS_COSTURA } from './constants';
+import TiendaPublica from './components/TiendaPublica';
 import MedidasView from './components/MedidasView';
 import CotizarView from './components/CotizarView';
 import HistorialReportesView from './components/HistorialReportesView';
@@ -23,12 +24,15 @@ import {
   Pencil,
   Eye,
   Bell,
+  Tag,
+  TrendingUp,
+  ArrowLeft,
 } from 'lucide-react';
 
 // =========================================================================
 // 1. PANTALLA DE LOGIN (Supabase Auth)
 // =========================================================================
-function LoginScreen() {
+function LoginScreen({ onVolverTienda }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -46,11 +50,20 @@ function LoginScreen() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#faf8f5] p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-stone-200 p-8">
+        <button
+          onClick={onVolverTienda}
+          className="text-xs text-stone-500 hover:text-stone-900 flex items-center gap-1 mb-6"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Volver a la tienda
+        </button>
+
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-serif font-bold text-stone-900 tracking-wide">
-            Daiellas
+          <h1 className="text-3xl font-serif font-bold text-stone-900 tracking-[0.18em]">
+            DAIELLAS
           </h1>
-          <p className="text-sm text-stone-500 mt-1">Control de Atelier</p>
+          <p className="text-xs uppercase tracking-[0.2em] text-[#9A7B56] mt-1">
+            Panel Privado
+          </p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-4">
@@ -103,20 +116,26 @@ function LoginScreen() {
 }
 
 // =========================================================================
-// 2. APLICACIÓN PRINCIPAL
+// 2. APLICACIÓN PRINCIPAL (Vitrina Pública + Panel Privado)
 // =========================================================================
 export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [mostrarLogin, setMostrarLogin] = useState(false);
+  const [verTiendaAdmin, setVerTiendaAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Datos desde Supabase
+  // Datos públicos (visibles en la tienda)
+  const [productos, setProductos] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+
+  // Datos privados (solo con sesión)
   const [clientes, setClientes] = useState([]);
   const [insumos, setInsumos] = useState([]);
   const [cotizaciones, setCotizaciones] = useState([]);
-  const [productos, setProductos] = useState([]);
   const [citas, setCitas] = useState([]);
+  const [ventas, setVentas] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
 
   useEffect(() => {
@@ -129,28 +148,40 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      if (session) setMostrarLogin(false);
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  // TODAS las consultas en orden alfabético
-  const cargarDatos = async () => {
-    if (!session) return;
-    setLoadingData(true);
-    const [cRes, iRes, cotRes, pRes, citRes] = await Promise.all([
-      supabase.from('clientes').select('*').order('nombre', { ascending: true }),
-      supabase.from('insumos').select('*').order('nombre', { ascending: true }),
-      supabase.from('cotizaciones').select('*').order('cliente', { ascending: true }),
+  // Cargar datos públicos siempre
+  const cargarPublico = async () => {
+    const [pRes, catRes] = await Promise.all([
       supabase.from('productos_venta').select('*').order('nombre', { ascending: true }),
-      supabase.from('citas').select('*').order('nombre_cliente', { ascending: true }),
+      supabase.from('categorias_tienda').select('*').order('nombre', { ascending: true }),
     ]);
-
-    if (cRes.data) setClientes(cRes.data);
-    if (iRes.data) setInsumos(iRes.data);
-    if (cotRes.data) setCotizaciones(cotRes.data);
     if (pRes.data) setProductos(pRes.data);
-    if (citRes.data) setCitas(citRes.data);
+    if (catRes.data) setCategorias(catRes.data);
+  };
+
+  // Cargar todo en orden alfabético cuando hay sesión
+  const cargarDatos = async () => {
+    setLoadingData(true);
+    await cargarPublico();
+    if (session) {
+      const [cRes, iRes, cotRes, citRes, vRes] = await Promise.all([
+        supabase.from('clientes').select('*').order('nombre', { ascending: true }),
+        supabase.from('insumos').select('*').order('nombre', { ascending: true }),
+        supabase.from('cotizaciones').select('*').order('cliente', { ascending: true }),
+        supabase.from('citas').select('*').order('nombre_cliente', { ascending: true }),
+        supabase.from('ventas').select('*').order('fecha', { ascending: false }),
+      ]);
+      if (cRes.data) setClientes(cRes.data);
+      if (iRes.data) setInsumos(iRes.data);
+      if (cotRes.data) setCotizaciones(cotRes.data);
+      if (citRes.data) setCitas(citRes.data);
+      if (vRes.data) setVentas(vRes.data);
+    }
     setLoadingData(false);
   };
 
@@ -166,30 +197,62 @@ export default function App() {
     );
   }
 
-  if (!session) return <LoginScreen />;
+  // Si no hay sesión: mostrar la vitrina pública o la pantalla de login
+  if (!session) {
+    if (mostrarLogin) {
+      return <LoginScreen onVolverTienda={() => setMostrarLogin(false)} />;
+    }
+    return (
+      <TiendaPublica
+        productos={productos}
+        categorias={categorias}
+        onAbrirAdmin={() => setMostrarLogin(true)}
+      />
+    );
+  }
+
+  // Si el admin quiere previsualizar cómo ven la tienda los clientes
+  if (verTiendaAdmin) {
+    return (
+      <div>
+        <button
+          onClick={() => setVerTiendaAdmin(false)}
+          className="fixed bottom-5 right-5 z-50 bg-stone-900 text-white px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl flex items-center gap-1.5"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Volver al Panel
+        </button>
+        <TiendaPublica
+          productos={productos}
+          categorias={categorias}
+          onAbrirAdmin={() => setVerTiendaAdmin(false)}
+        />
+      </div>
+    );
+  }
 
   const navItems = [
     { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+    { id: 'ventas', label: 'Ventas', icon: TrendingUp },
+    { id: 'inventario', label: 'Inventario & Tienda', icon: ShoppingBag },
     { id: 'cotizar', label: 'Nueva Cotización', icon: PlusCircle },
     { id: 'cotizaciones', label: 'Historial y Reportes', icon: FileText },
     { id: 'medidas', label: 'Medidas', icon: Ruler },
     { id: 'citas', label: 'Calendario / Citas', icon: Calendar },
-    { id: 'inventario', label: 'Inventario Ventas', icon: ShoppingBag },
     { id: 'clientes', label: 'Clientes', icon: Users },
     { id: 'insumos', label: 'Insumos', icon: Scissors },
   ];
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col md:flex-row">
-      {/* Header móvil (fijo arriba) */}
+      {/* Header móvil */}
       <header className="md:hidden flex items-center justify-between bg-stone-900 text-white px-4 py-3 sticky top-0 z-30 print:hidden">
-        <span className="font-serif text-xl font-bold tracking-wide">Daiellas</span>
+        <span className="font-serif text-xl font-bold tracking-[0.15em]">DAIELLAS</span>
         <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Abrir menú">
           {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
       </header>
 
-      {/* Fondo oscuro solo en móvil cuando el menú está abierto */}
+      {/* Fondo oscuro en móvil */}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 md:hidden print:hidden"
@@ -197,25 +260,38 @@ export default function App() {
         />
       )}
 
-      {/* Sidebar: flotante encima de todo en móvil, fijo a la izquierda en PC */}
+      {/* Sidebar flotante en móvil, fijo en PC */}
       <aside
         className={`${
           mobileMenuOpen ? 'fixed inset-y-0 left-0 z-50 flex' : 'hidden'
         } md:static md:flex md:flex-col flex-col w-64 max-w-[82vw] bg-stone-900 text-stone-100 md:min-h-screen p-4 shrink-0 shadow-2xl md:shadow-none print:hidden`}
       >
-        <div className="flex items-center justify-between mb-8 px-2 pt-2">
+        <div className="flex items-center justify-between mb-6 px-2 pt-2">
           <div>
-            <h1 className="font-serif text-2xl font-bold tracking-wide text-white">Daiellas</h1>
-            <p className="text-xs text-stone-400">Control de Atelier</p>
+            <h1 className="font-serif text-2xl font-bold tracking-[0.15em] text-white">
+              DAIELLAS
+            </h1>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-[#C8AE8B]">
+              Panel de Control
+            </p>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
             className="md:hidden text-stone-400 hover:text-white p-1"
-            aria-label="Cerrar menú"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <button
+          onClick={() => {
+            setVerTiendaAdmin(true);
+            setMobileMenuOpen(false);
+          }}
+          className="mb-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-[#9A7B56] hover:bg-[#8A6D4A] text-white flex items-center justify-center gap-1.5 transition"
+        >
+          <Eye className="w-3.5 h-3.5" /> Ver Tienda Pública
+        </button>
 
         <nav className="space-y-1 flex-1 overflow-y-auto">
           {navItems.map((item) => {
@@ -265,8 +341,12 @@ export default function App() {
             cotizaciones={cotizaciones}
             productos={productos}
             citas={citas}
+            ventas={ventas}
             onNavigate={setActiveTab}
           />
+        )}
+        {activeTab === 'ventas' && (
+          <VentasView ventas={ventas} productos={productos} recargar={cargarDatos} />
         )}
         {activeTab === 'cotizar' && (
           <CotizarView clientes={clientes} insumos={insumos} recargar={cargarDatos} />
@@ -283,7 +363,12 @@ export default function App() {
           <CitasView citas={citas} clientes={clientes} recargar={cargarDatos} />
         )}
         {activeTab === 'inventario' && (
-          <InventarioView productos={productos} insumos={insumos} recargar={cargarDatos} />
+          <InventarioView
+            productos={productos}
+            categorias={categorias}
+            insumos={insumos}
+            recargar={cargarDatos}
+          />
         )}
         {activeTab === 'clientes' && (
           <ClientesView clientes={clientes} recargar={cargarDatos} />
@@ -299,16 +384,33 @@ export default function App() {
 // =========================================================================
 // 3. VISTAS
 // =========================================================================
-function DashboardView({ clientes, insumos, cotizaciones, productos, citas, onNavigate }) {
+function DashboardView({
+  clientes,
+  insumos,
+  cotizaciones,
+  productos,
+  citas,
+  ventas,
+  onNavigate,
+}) {
+  const hoyStr = new Date().toISOString().slice(0, 10);
+  const mesStr = hoyStr.slice(0, 7);
+
+  const ventasMes = ventas
+    .filter((v) => String(v.fecha || '').slice(0, 7) === mesStr)
+    .reduce((a, v) => a + (Number(v.total_venta) || 0), 0);
+  const gananciaMes = ventas
+    .filter((v) => String(v.fecha || '').slice(0, 7) === mesStr)
+    .reduce((a, v) => a + (Number(v.ganancia_neta) || 0), 0);
+
   const cards = [
-    { label: 'Citas programadas', value: citas.length, tab: 'citas' },
-    { label: 'Productos en venta', value: productos.length, tab: 'inventario' },
+    { label: 'Ventas del mes', value: `C$ ${ventasMes.toFixed(0)}`, tab: 'ventas' },
+    { label: 'Ganancia del mes', value: `C$ ${gananciaMes.toFixed(0)}`, tab: 'ventas' },
+    { label: 'Productos en stock', value: productos.filter((p) => p.stock > 0).length, tab: 'inventario' },
     { label: 'Cotizaciones', value: cotizaciones.length, tab: 'cotizaciones' },
     { label: 'Clientes', value: clientes.length, tab: 'clientes' },
-    { label: 'Insumos', value: insumos.length, tab: 'insumos' },
   ];
 
-  // Recordatorios de entrega (vencidas, hoy o próximos 5 días)
   const recordatorios = useMemo(() => {
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
@@ -336,10 +438,10 @@ function DashboardView({ clientes, insumos, cotizaciones, productos, citas, onNa
           <button
             key={c.label}
             onClick={() => onNavigate(c.tab)}
-            className="bg-white border border-stone-200 rounded-2xl p-5 text-left hover:border-stone-400 transition shadow-sm"
+            className="bg-white border border-stone-200 rounded-2xl p-5 text-left hover:border-[#9A7B56] transition shadow-sm"
           >
             <p className="text-xs text-stone-500">{c.label}</p>
-            <p className="text-3xl font-bold mt-2 text-stone-900">{c.value}</p>
+            <p className="text-2xl font-bold mt-2 text-stone-900">{c.value}</p>
           </button>
         ))}
       </div>
@@ -386,6 +488,198 @@ function DashboardView({ clientes, insumos, cotizaciones, productos, citas, onNa
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// =========================================================================
+// VENTAS: Registro y descuento automático de stock
+// =========================================================================
+function VentasView({ ventas, productos, recargar }) {
+  const [idProd, setIdProd] = useState('');
+  const [cantidad, setCantidad] = useState(1);
+  const [cliente, setCliente] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  const prodSel = productos.find((p) => p.id === idProd);
+
+  const registrarVenta = async (e) => {
+    e.preventDefault();
+    if (!prodSel) return;
+    const cant = Math.max(1, parseInt(cantidad, 10) || 1);
+    if (cant > Number(prodSel.stock)) {
+      alert(`Solo hay ${prodSel.stock} unidad(es) en stock.`);
+      return;
+    }
+
+    const precioUnit = Number(prodSel.precio_venta) || 0;
+    const costoUnit = Number(prodSel.costo_total) || 0;
+    const total = precioUnit * cant;
+    const ganancia = (precioUnit - costoUnit) * cant;
+
+    setGuardando(true);
+    const { error: errV } = await supabase.from('ventas').insert([
+      {
+        id_producto: prodSel.id,
+        nombre_producto: prodSel.nombre,
+        categoria: prodSel.categoria || null,
+        cantidad: cant,
+        precio_unitario: precioUnit,
+        costo_unitario: costoUnit,
+        total_venta: total,
+        ganancia_neta: ganancia,
+        cliente: cliente.trim() || null,
+      },
+    ]);
+
+    if (errV) {
+      setGuardando(false);
+      alert('Error al registrar venta: ' + errV.message);
+      return;
+    }
+
+    // Descontar stock automáticamente
+    await supabase
+      .from('productos_venta')
+      .update({ stock: Math.max(0, Number(prodSel.stock) - cant) })
+      .eq('id', prodSel.id);
+
+    setIdProd('');
+    setCantidad(1);
+    setCliente('');
+    setGuardando(false);
+    recargar();
+  };
+
+  const eliminarVenta = async (id) => {
+    if (!window.confirm('¿Eliminar este registro de venta? (No devuelve el stock automáticamente)')) return;
+    await supabase.from('ventas').delete().eq('id', id);
+    recargar();
+  };
+
+  const totalGeneral = ventas.reduce((a, v) => a + (Number(v.total_venta) || 0), 0);
+  const gananciaGeneral = ventas.reduce((a, v) => a + (Number(v.ganancia_neta) || 0), 0);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-serif font-bold">Ventas de Tienda</h2>
+        <p className="text-xs text-stone-500">
+          Al registrar una venta se descuenta automáticamente del stock de la vitrina
+        </p>
+      </div>
+
+      <form
+        onSubmit={registrarVenta}
+        className="bg-white p-5 rounded-2xl border border-stone-200 grid grid-cols-1 md:grid-cols-5 gap-3"
+      >
+        <select
+          required
+          value={idProd}
+          onChange={(e) => setIdProd(e.target.value)}
+          className="md:col-span-2 px-3 py-2 border border-stone-300 rounded-xl text-sm"
+        >
+          <option value="">Seleccionar producto en stock...</option>
+          {productos
+            .filter((p) => Number(p.stock) > 0)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre} ({p.stock} disp.) — C$ {Number(p.precio_venta).toFixed(2)}
+              </option>
+            ))}
+        </select>
+        <input
+          type="number"
+          min="1"
+          max={prodSel ? prodSel.stock : 999}
+          value={cantidad}
+          onChange={(e) => setCantidad(e.target.value)}
+          placeholder="Cant."
+          className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+        />
+        <input
+          placeholder="Cliente (opcional)"
+          value={cliente}
+          onChange={(e) => setCliente(e.target.value)}
+          className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
+        />
+        <button
+          disabled={guardando}
+          className="bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl px-4 py-2 text-sm font-semibold flex items-center justify-center gap-1.5"
+        >
+          {guardando && <Loader2 className="w-4 h-4 animate-spin" />}
+          Registrar Venta
+        </button>
+      </form>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-white border border-stone-200 rounded-2xl p-4">
+          <p className="text-xs text-stone-500">Total vendido</p>
+          <p className="text-2xl font-bold text-stone-900 mt-1">
+            C$ {totalGeneral.toFixed(2)}
+          </p>
+        </div>
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+          <p className="text-xs text-emerald-800">Ganancia neta acumulada</p>
+          <p className="text-2xl font-bold text-emerald-800 mt-1">
+            C$ {gananciaGeneral.toFixed(2)}
+          </p>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-stone-50 border-b border-stone-200 text-stone-600">
+            <tr>
+              <th className="p-3">Fecha</th>
+              <th className="p-3">Producto</th>
+              <th className="p-3">Cliente</th>
+              <th className="p-3 text-center">Cant.</th>
+              <th className="p-3 text-right">Total</th>
+              <th className="p-3 text-right">Ganancia</th>
+              <th className="p-3 w-10"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {ventas.map((v) => (
+              <tr key={v.id}>
+                <td className="p-3 text-xs text-stone-500">
+                  {new Date(v.fecha).toLocaleDateString('es-NI')}
+                </td>
+                <td className="p-3 font-medium">
+                  {v.nombre_producto}
+                  {v.categoria && (
+                    <span className="block text-[11px] text-stone-400">{v.categoria}</span>
+                  )}
+                </td>
+                <td className="p-3 text-xs">{v.cliente || '—'}</td>
+                <td className="p-3 text-center">{v.cantidad}</td>
+                <td className="p-3 text-right font-semibold">
+                  C$ {Number(v.total_venta || 0).toFixed(2)}
+                </td>
+                <td className="p-3 text-right font-semibold text-emerald-700">
+                  C$ {Number(v.ganancia_neta || 0).toFixed(2)}
+                </td>
+                <td className="p-3 text-right">
+                  <button
+                    onClick={() => eliminarVenta(v.id)}
+                    className="text-stone-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {ventas.length === 0 && (
+              <tr>
+                <td colSpan={7} className="p-6 text-center text-stone-500 text-sm">
+                  Aún no hay ventas registradas.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -628,7 +922,6 @@ function InsumosView({ insumos, recargar }) {
         </form>
       )}
 
-      {/* Pestañas de las 4 categorías */}
       <div className="flex flex-wrap gap-2">
         {['Todas', ...CATEGORIAS_INSUMOS].map((cat) => (
           <button
@@ -645,7 +938,6 @@ function InsumosView({ insumos, recargar }) {
         ))}
       </div>
 
-      {/* Buscador y filtro por proveedor */}
       <div className="bg-white p-3.5 rounded-2xl border border-stone-200 flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -670,7 +962,6 @@ function InsumosView({ insumos, recargar }) {
         </select>
       </div>
 
-      {/* Tarjetas en cuadrícula */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {insumosFiltrados.map((i) => {
           const cat = i.categoria || 'Telas y fibras';
@@ -720,22 +1011,17 @@ function InsumosView({ insumos, recargar }) {
           );
         })}
       </div>
-
-      {insumosFiltrados.length === 0 && (
-        <div className="bg-white rounded-2xl border border-stone-200 p-8 text-center text-sm text-stone-500">
-          No se encontraron insumos con ese filtro.
-        </div>
-      )}
     </div>
   );
 }
 
 // =========================================================================
-// INVENTARIO VENTAS: Ficha de Prenda / Receta para Reproducir
+// INVENTARIO & TIENDA: Categorías dinámicas + Foto + Visibilidad + Receta
 // =========================================================================
-function InventarioView({ productos, insumos, recargar }) {
+function InventarioView({ productos, categorias, insumos, recargar }) {
   const [mostrarForm, setMostrarForm] = useState(false);
   const [verProducto, setVerProducto] = useState(null);
+  const [nuevaCat, setNuevaCat] = useState('');
 
   const [form, setForm] = useState({
     nombre: '',
@@ -744,6 +1030,9 @@ function InventarioView({ productos, insumos, recargar }) {
     color: '',
     stock: '',
     precio_venta: '',
+    imagen_url: '',
+    descripcion: '',
+    visible_tienda: true,
   });
 
   const [idInsumo, setIdInsumo] = useState('');
@@ -752,6 +1041,25 @@ function InventarioView({ productos, insumos, recargar }) {
   const [horasMO, setHorasMO] = useState({});
 
   const insumoSel = insumos.find((i) => i.id === idInsumo);
+
+  const agregarCategoria = async (e) => {
+    e.preventDefault();
+    const nombre = nuevaCat.trim();
+    if (!nombre) return;
+    const { error } = await supabase.from('categorias_tienda').insert([{ nombre }]);
+    if (error) {
+      alert('No se pudo agregar: ' + error.message);
+    } else {
+      setNuevaCat('');
+      recargar();
+    }
+  };
+
+  const eliminarCategoria = async (id, nombre) => {
+    if (!window.confirm(`¿Eliminar la categoría "${nombre}"?`)) return;
+    await supabase.from('categorias_tienda').delete().eq('id', id);
+    recargar();
+  };
 
   const agregarInsumoReceta = () => {
     if (!insumoSel) return;
@@ -807,12 +1115,25 @@ function InventarioView({ productos, insumos, recargar }) {
         costo_materiales: costoMateriales,
         costo_mano_obra: costoManoObra,
         precio_venta: precioVentaNum,
+        imagen_url: form.imagen_url.trim() || null,
+        descripcion: form.descripcion.trim() || null,
+        visible_tienda: form.visible_tienda,
         insumos_receta: recetaInsumos,
         mano_obra_receta: recetaMO,
       },
     ]);
     if (!error) {
-      setForm({ nombre: '', categoria: '', talla: '', color: '', stock: '', precio_venta: '' });
+      setForm({
+        nombre: '',
+        categoria: '',
+        talla: '',
+        color: '',
+        stock: '',
+        precio_venta: '',
+        imagen_url: '',
+        descripcion: '',
+        visible_tienda: true,
+      });
       setRecetaInsumos([]);
       setHorasMO({});
       setMostrarForm(false);
@@ -823,7 +1144,7 @@ function InventarioView({ productos, insumos, recargar }) {
   };
 
   const eliminar = async (id) => {
-    if (!window.confirm('¿Eliminar esta prenda del inventario?')) return;
+    if (!window.confirm('¿Eliminar este producto del inventario?')) return;
     await supabase.from('productos_venta').delete().eq('id', id);
     recargar();
   };
@@ -832,9 +1153,9 @@ function InventarioView({ productos, insumos, recargar }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-serif font-bold">Inventario de Ropa para Venta</h2>
+          <h2 className="text-2xl font-serif font-bold">Inventario &amp; Tienda</h2>
           <p className="text-xs text-stone-500">
-            Guarda la receta exacta de insumos y mano de obra para reproducir cualquier prenda
+            Administra tus categorías dinámicas y los productos visibles para clientes
           </p>
         </div>
         <button
@@ -842,8 +1163,42 @@ function InventarioView({ productos, insumos, recargar }) {
           className="bg-stone-900 hover:bg-stone-800 text-white rounded-xl px-4 py-2 text-sm font-medium flex items-center gap-1.5"
         >
           {mostrarForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {mostrarForm ? 'Cerrar' : 'Nueva prenda'}
+          {mostrarForm ? 'Cerrar' : 'Nuevo producto'}
         </button>
+      </div>
+
+      {/* Gestor de Categorías Dinámicas */}
+      <div className="bg-white p-4 rounded-2xl border border-stone-200 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase text-stone-500">
+          <Tag className="w-3.5 h-3.5" /> Categorías de la Tienda (Ropa, Accesorios, etc.)
+        </div>
+        <form onSubmit={agregarCategoria} className="flex gap-2">
+          <input
+            placeholder="Nueva categoría (ej. Bolsos, Aretes, Vestidos)..."
+            value={nuevaCat}
+            onChange={(e) => setNuevaCat(e.target.value)}
+            className="flex-1 px-3 py-2 border border-stone-300 rounded-xl text-sm"
+          />
+          <button className="bg-stone-800 hover:bg-stone-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1">
+            <Plus className="w-3.5 h-3.5" /> Agregar
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {categorias.map((c) => (
+            <span
+              key={c.id}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800 border border-stone-200"
+            >
+              {c.nombre}
+              <button
+                onClick={() => eliminarCategoria(c.id, c.nombre)}
+                className="text-stone-400 hover:text-red-600"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
       </div>
 
       {mostrarForm && (
@@ -854,19 +1209,23 @@ function InventarioView({ productos, insumos, recargar }) {
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <input
               required
-              placeholder="Nombre de la prenda"
+              placeholder="Nombre del producto"
               value={form.nombre}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
               className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
             />
-            <input
-              placeholder="Categoría"
+            <select
               value={form.categoria}
               onChange={(e) => setForm({ ...form, categoria: e.target.value })}
               className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
-            />
+            >
+              <option value="">Categoría...</option>
+              {categorias.map((c) => (
+                <option key={c.id} value={c.nombre}>{c.nombre}</option>
+              ))}
+            </select>
             <input
-              placeholder="Talla"
+              placeholder="Talla (opcional)"
               value={form.talla}
               onChange={(e) => setForm({ ...form, talla: e.target.value })}
               className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
@@ -893,13 +1252,34 @@ function InventarioView({ productos, insumos, recargar }) {
               placeholder="Precio de venta (C$)"
               value={form.precio_venta}
               onChange={(e) => setForm({ ...form, precio_venta: e.target.value })}
-              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-2"
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm"
             />
+            <input
+              type="url"
+              placeholder="URL de foto (opcional)"
+              value={form.imagen_url}
+              onChange={(e) => setForm({ ...form, imagen_url: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-3"
+            />
+            <input
+              placeholder="Descripción corta para la tienda (opcional)"
+              value={form.descripcion}
+              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+              className="px-3 py-2 border border-stone-300 rounded-xl text-sm md:col-span-4"
+            />
+            <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.visible_tienda}
+                onChange={(e) => setForm({ ...form, visible_tienda: e.target.checked })}
+              />
+              Visible en tienda
+            </label>
           </div>
 
           <div className="space-y-2.5 border-t border-stone-200 pt-4">
             <h3 className="text-xs font-bold uppercase text-stone-500">
-              Insumos utilizados en esta prenda
+              Insumos utilizados (opcional)
             </h3>
             <div className="flex flex-col md:flex-row gap-2">
               <select
@@ -970,7 +1350,7 @@ function InventarioView({ productos, insumos, recargar }) {
 
           <div className="space-y-2.5 border-t border-stone-200 pt-4">
             <h3 className="text-xs font-bold uppercase text-stone-500">
-              Mano de obra (horas por etapa)
+              Mano de obra (horas por etapa, opcional)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
               {PROCESOS_COSTURA.map((p) => (
@@ -1013,7 +1393,7 @@ function InventarioView({ productos, insumos, recargar }) {
           </div>
 
           <button className="w-full bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl px-4 py-2.5 text-sm font-semibold">
-            Guardar ficha de prenda
+            Guardar producto
           </button>
         </form>
       )}
@@ -1027,7 +1407,13 @@ function InventarioView({ productos, insumos, recargar }) {
             <div>
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-semibold text-stone-900">{p.nombre}</h3>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                <span
+                  className={`text-xs px-2 py-0.5 rounded-full ${
+                    Number(p.stock) > 0
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-red-50 text-red-600'
+                  }`}
+                >
                   Stock: {p.stock}
                 </span>
               </div>
@@ -1071,11 +1457,6 @@ function InventarioView({ productos, insumos, recargar }) {
             </div>
           </div>
         ))}
-        {productos.length === 0 && (
-          <div className="md:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-stone-200 p-8 text-center text-sm text-stone-500">
-            No hay prendas registradas todavía.
-          </div>
-        )}
       </div>
 
       {verProducto && (
@@ -1147,21 +1528,6 @@ function InventarioView({ productos, insumos, recargar }) {
               ) : (
                 <p className="text-xs text-stone-500">Sin horas detalladas.</p>
               )}
-            </div>
-
-            <div className="bg-stone-50 p-4 rounded-xl text-sm space-y-1">
-              <div className="flex justify-between">
-                <span>Costo elaboración:</span>
-                <strong>C$ {Number(verProducto.costo_total || 0).toFixed(2)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Precio de venta:</span>
-                <strong>C$ {Number(verProducto.precio_venta || 0).toFixed(2)}</strong>
-              </div>
-              <div className="flex justify-between text-emerald-700">
-                <span>Ganancia estimada:</span>
-                <strong>C$ {Number(verProducto.ganancia_estimada || 0).toFixed(2)}</strong>
-              </div>
             </div>
           </div>
         </div>
