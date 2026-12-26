@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import { PROCESOS_COSTURA } from './constants';
 import TiendaPublica from './components/TiendaPublica';
+import EditorContenidoView from './components/EditorContenidoView';
 import MedidasView from './components/MedidasView';
 import CotizarView from './components/CotizarView';
 import HistorialReportesView from './components/HistorialReportesView';
@@ -233,6 +234,7 @@ export default function App() {
     { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
     { id: 'ventas', label: 'Ventas', icon: TrendingUp },
     { id: 'inventario', label: 'Inventario & Tienda', icon: ShoppingBag },
+    { id: 'contenido', label: 'Textos e Imágenes', icon: Pencil },
     { id: 'cotizar', label: 'Nueva Cotización', icon: PlusCircle },
     { id: 'cotizaciones', label: 'Historial y Reportes', icon: FileText },
     { id: 'medidas', label: 'Medidas', icon: Ruler },
@@ -347,6 +349,7 @@ export default function App() {
         {activeTab === 'ventas' && (
           <VentasView ventas={ventas} productos={productos} recargar={cargarDatos} />
         )}
+        {activeTab === 'contenido' && <EditorContenidoView />}
         {activeTab === 'cotizar' && (
           <CotizarView clientes={clientes} insumos={insumos} recargar={cargarDatos} />
         )}
