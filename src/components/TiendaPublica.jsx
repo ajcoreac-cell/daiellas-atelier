@@ -1,14 +1,40 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { supabase } from '../supabaseClient';
 import { X, MessageCircle, Search, Lock } from 'lucide-react';
 import { useContenido } from '../hooks/useContenido';
+import BloquesDinamicos from './BloquesDinamicos';
 
 export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
   const { contenido } = useContenido();
   const [catActiva, setCatActiva] = useState('Todo');
   const [busqueda, setBusqueda] = useState('');
   const [productoSel, setProductoSel] = useState(null);
+  const [bloques, setBloques] = useState([]);
 
   const whatsappNum = contenido.whatsapp_numero || '50589434113';
+
+  // Cargar bloques modulares activos desde Supabase
+  useEffect(() => {
+    supabase
+      .from('bloques_tienda')
+      .select('*')
+      .eq('activo', true)
+      .order('orden', { ascending: true })
+      .order('id', { ascending: true })
+      .then(({ data }) => {
+        if (data) setBloques(data);
+      });
+  }, []);
+
+  const bloquesAntes = useMemo(
+    () => bloques.filter((b) => b.ubicacion === 'antes_catalogo'),
+    [bloques]
+  );
+
+  const bloquesDespues = useMemo(
+    () => bloques.filter((b) => b.ubicacion === 'despues_catalogo'),
+    [bloques]
+  );
 
   // Categorías dinámicas desde Supabase (orden alfabético)
   const listaCategorias = useMemo(() => {
@@ -113,6 +139,9 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
         </div>
       </section>
 
+      {/* Espacios modulares ANTES del catálogo */}
+      <BloquesDinamicos bloques={bloquesAntes} />
+
       {/* Pestañas dinámicas de categorías */}
       <section className="max-w-6xl mx-auto px-5 mb-8">
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -200,6 +229,9 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
           </div>
         )}
       </main>
+
+      {/* Espacios modulares DESPUÉS del catálogo */}
+      <BloquesDinamicos bloques={bloquesDespues} />
 
       {/* Pie de página elegante */}
       <footer className="border-t border-stone-200 bg-white py-10 px-5 text-center space-y-3">
