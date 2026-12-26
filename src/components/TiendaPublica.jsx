@@ -1,12 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { X, MessageCircle, Search, Lock } from 'lucide-react';
-
-const WHATSAPP_NUM = '50589434113';
+import { useContenido } from '../hooks/useContenido';
 
 export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
+  const { contenido } = useContenido();
   const [catActiva, setCatActiva] = useState('Todo');
   const [busqueda, setBusqueda] = useState('');
   const [productoSel, setProductoSel] = useState(null);
+
+  const whatsappNum = contenido.whatsapp_numero || '50589434113';
 
   // Categorías dinámicas desde Supabase (orden alfabético)
   const listaCategorias = useMemo(() => {
@@ -48,7 +50,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
       .join(' | ');
 
     const texto = `Hola, me interesa el producto "${prod.nombre}" (${detalles}). ¿Está disponible?`;
-    return `https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(texto)}`;
+    return `https://wa.me/${whatsappNum}?text=${encodeURIComponent(texto)}`;
   };
 
   return (
@@ -58,10 +60,10 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
         <div className="max-w-6xl mx-auto px-5 py-4 flex items-center justify-between gap-4">
           <div className="flex flex-col">
             <span className="font-serif text-2xl tracking-[0.22em] font-semibold text-stone-900">
-              DAIELLAS
+              {contenido.marca_nombre || 'DAIELLAS'}
             </span>
             <span className="text-[10px] uppercase tracking-[0.28em] text-[#9A7B56]">
-              Couture &amp; Atelier
+              {contenido.marca_subtitulo || 'Atelier & Boutique'}
             </span>
           </div>
 
@@ -77,22 +79,33 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
       {/* Portada Editorial (Hero) */}
       <section className="max-w-6xl mx-auto px-5 pt-14 pb-10 text-center">
         <p className="text-[11px] uppercase tracking-[0.35em] text-[#9A7B56] mb-3 font-medium">
-          Colección Disponible
+          {contenido.hero_etiqueta || 'Colección Disponible'}
         </p>
         <h1 className="font-serif text-4xl md:text-5xl font-light tracking-tight text-stone-900 max-w-2xl mx-auto leading-tight">
-          Prendas atemporales y accesorios seleccionados
+          {contenido.hero_titulo || 'Piezas atemporales y accesorios seleccionados'}
         </h1>
         <p className="text-sm text-stone-500 max-w-lg mx-auto mt-4 leading-relaxed">
-          Explora nuestras prendas y accesorios disponibles para entrega inmediata.
-          Toca cualquier pieza para consultar o realizar tu pedido por WhatsApp.
+          {contenido.hero_descripcion ||
+            'Explora nuestras prendas y accesorios disponibles para entrega inmediata. Toca cualquier pieza para consultar o realizar tu pedido por WhatsApp.'}
         </p>
+
+        {/* Imagen opcional si el cliente subió una desde el panel */}
+        {contenido.hero_imagen && (
+          <img
+            src={contenido.hero_imagen}
+            alt={contenido.hero_titulo || 'Portada'}
+            className="w-full max-w-3xl mx-auto mt-6 rounded-2xl object-cover max-h-80 border border-stone-200/70"
+          />
+        )}
 
         {/* Buscador minimalista */}
         <div className="max-w-sm mx-auto mt-7 relative">
           <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Buscar prenda, accesorio o color..."
+            placeholder={
+              contenido.buscador_placeholder || 'Buscar prenda, accesorio o color...'
+            }
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-white border border-stone-200 rounded-full text-sm focus:outline-none focus:border-[#9A7B56] transition"
@@ -142,7 +155,7 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-stone-300 bg-gradient-to-b from-stone-50 to-stone-100/80 px-4 text-center">
                       <span className="font-serif text-lg tracking-widest text-stone-400">
-                        DAIELLAS
+                        {contenido.marca_nombre || 'DAIELLAS'}
                       </span>
                       <span className="text-[10px] uppercase tracking-widest mt-1 text-stone-400">
                         {p.categoria || 'Pieza'}
@@ -178,10 +191,11 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
         ) : (
           <div className="text-center py-20 bg-white rounded-3xl border border-stone-200/70">
             <p className="font-serif text-xl text-stone-700">
-              No hay prendas disponibles en esta categoría
+              {contenido.vacio_titulo || 'No hay piezas disponibles en esta categoría'}
             </p>
             <p className="text-xs text-stone-400 mt-2">
-              Prueba seleccionando &ldquo;Todo&rdquo; o contáctanos para un diseño a medida.
+              {contenido.vacio_subtitulo ||
+                'Prueba seleccionando "Todo" o contáctanos para un diseño a medida.'}
             </p>
           </div>
         )}
@@ -189,19 +203,24 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
 
       {/* Pie de página elegante */}
       <footer className="border-t border-stone-200 bg-white py-10 px-5 text-center space-y-3">
-        <p className="font-serif text-lg tracking-[0.22em] text-stone-900">DAIELLAS</p>
+        <p className="font-serif text-lg tracking-[0.22em] text-stone-900">
+          {contenido.marca_nombre || 'DAIELLAS'}
+        </p>
         <p className="text-xs text-stone-500">
-          ¿Buscas una prenda a tu medida o un accesorio especial?
+          {contenido.footer_texto ||
+            '¿Buscas una prenda a tu medida o un accesorio especial?'}
         </p>
         <a
-          href={`https://wa.me/${WHATSAPP_NUM}?text=${encodeURIComponent(
-            'Hola Daiellas, me gustaría consultar sobre una prenda o diseño a medida.'
+          href={`https://wa.me/${whatsappNum}?text=${encodeURIComponent(
+            contenido.whatsapp_mensaje_general ||
+              'Hola Daiellas, me gustaría consultar sobre una pieza o diseño a medida.'
           )}`}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-semibold text-[#9A7B56] hover:text-stone-900 transition"
         >
-          <MessageCircle className="w-4 h-4" /> Escribir por WhatsApp
+          <MessageCircle className="w-4 h-4" />{' '}
+          {contenido.footer_boton_wa || 'Escribir por WhatsApp'}
         </a>
       </footer>
 
@@ -224,7 +243,9 @@ export default function TiendaPublica({ productos, categorias, onAbrirAdmin }) {
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-stone-300">
-                  <span className="font-serif text-2xl tracking-[0.2em]">DAIELLAS</span>
+                  <span className="font-serif text-2xl tracking-[0.2em]">
+                    {contenido.marca_nombre || 'DAIELLAS'}
+                  </span>
                 </div>
               )}
             </div>
